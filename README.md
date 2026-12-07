@@ -49,6 +49,7 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 | `ICON_STYLE` | no | `gear` | App icon: `gear` (a gear with a letter, default) or `vehiq` (the V with scanner corners). |
 | `ICON_TEXT` | no | `V` | 1–2 characters inside the gear. Default: first letter of `APP_NAME`. |
 | `ACCENT_COLOR` | no | `#5B5EF4` | Hex colour. Used across the UI and baked into the app icons at build time. |
+| `ANTHROPIC_API_KEY` | no | — | Turns on AI plate reading (Claude vision). Scan then reads plates far more accurately; without it the phone's built-in OCR is used. Each read is one small API call (about 15 at most per scan visit). |
 
 > **`.env` files and the `$` sign.** Next.js expands `$VAR` inside `.env` files, and bcrypt hashes are full of `$`. In `.env` / `.env.local` write each `$` as `\$`. In the Vercel dashboard paste the hash as it is. `npm run hash-pin` prints both forms.
 
@@ -141,7 +142,7 @@ On your computer run `npm run hash-pin`, enter the owner's PIN (4–12 digits) a
    | `SESSION_SECRET` | from `npm run hash-pin` |
    | `SHOP_NAME` | e.g. `Mani Garage` |
    | `DEFAULT_VEHICLE_TYPE` | e.g. `BIKE` |
-   | optional | `APP_NAME`, `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `AUTO_LOCK_MINUTES` |
+   | optional | `APP_NAME`, `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `AUTO_LOCK_MINUTES`, `ANTHROPIC_API_KEY` |
 
 4. **Deploy.** When it finishes, open the URL and sign in with the PIN.
 5. *(Optional)* Load the 10 sample bikes into Supabase from your computer: put the two Supabase URLs in `.env` and run `npm run db:seed`.

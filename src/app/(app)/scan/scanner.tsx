@@ -28,6 +28,30 @@ type QrReader = { decodeFromCanvas: (c: HTMLCanvasElement) => { getText: () => s
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+type AiRead = { plate: string; confident: boolean };
+const AI_EVERY_MS = 2200;
+const AI_MAX_PER_VISIT = 15;
+
+/** Ask the server (Claude vision) to read the plate in a crop. null = unavailable/failed. */
+async function aiRead(crop: HTMLCanvasElement): Promise<AiRead | null> {
+  const scale = Math.min(1, 1024 / crop.width);
+  const c = document.createElement("canvas");
+  c.width = Math.round(crop.width * scale);
+  c.height = Math.round(crop.height * scale);
+  c.getContext("2d")!.drawImage(crop, 0, 0, c.width, c.height);
+  try {
+    const res = await fetch("/api/plate-ai", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: c.toDataURL("image/jpeg", 0.85) }),
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AiRead;
+  } catch {
+    return null;
+  }
+}
+
 /** "WP BAB-1234"-like: 2–5 letters then 4 digits, or old numeric "65-1234". */
 function plausiblePlate(guess: string): boolean {
   const n = normalizeVehicleNumber(guess);
@@ -57,6 +81,8 @@ function ScannerInner() {
   const [ocrReady, setOcrReady] = useState(false);
   const [index, setIndex] = useState<PlateEntry[] | null>(null);
   const indexRef = useRef<PlateEntry[] | null>(null);
+  const [aiOn, setAiOn] = useState(false);
+  const aiCalls = useRef(0);
 
   // ── Saved plates (for matching what the camera reads) ─────────────
   useEffect(() => {
@@ -77,6 +103,10 @@ function ScannerInner() {
       .catch(() => {
         /* offline: plate reads fall back to a server look-up */
       });
+    fetch("/api/plate-ai", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { enabled: false }))
+      .then((j: { enabled?: boolean }) => !cancelled && setAiOn(!!j.enabled))
+      .catch(() => {});
     getOcrWorker()
       .then(() => !cancelled && setOcrReady(true))
       .catch(() => {});
@@ -347,7 +377,8 @@ function ScannerInner() {
         }
 
         // A clear plate that matches nothing saved, read the same way 3 times → new vehicle.
-        if (guess && plausiblePlate(guess)) {
+        // With AI on, only AI reads may declare a vehicle "new" (on-device OCR misreads too often).
+        if (!aiOn && guess && plausiblePlate(guess)) {
           const g = normalizeVehicleNumber(guess);
           guessStreak = g === lastGuess ? guessStreak + 1 : 1;
           lastGuess = g;
@@ -369,7 +400,59 @@ function ScannerInner() {
     return () => {
       stopped = true;
     };
-  }, [cam, sheet, ocrReady, grabGuide, openVehicle, lookup]);
+  }, [cam, sheet, ocrReady, aiOn, grabGuide, openVehicle, lookup]);
+
+  // ── AI plate reading (Claude vision), alongside on-device OCR ─────
+  useEffect(() => {
+    if (cam !== "ready" || sheet || !aiOn) return;
+    let stopped = false;
+    let lastNew = "";
+    const loop = async () => {
+      await sleep(700); // let focus settle
+      while (!stopped && aiCalls.current < AI_MAX_PER_VISIT) {
+        const t0 = Date.now();
+        const crop = pausedRef.current ? null : grabGuide();
+        if (crop) {
+          aiCalls.current++;
+          const r = await aiRead(crop);
+          if (stopped) return;
+          if (r === null) {
+            await sleep(4000);
+            continue;
+          }
+          if (r.plate) {
+            setLive(r.plate);
+            const plates = indexRef.current;
+            const ranked = plates ? rankPlates(r.plate, plates) : [];
+            const hit = confidentMatch(ranked);
+            if (hit) {
+              stopped = true;
+              openVehicle(hit.n, hit.d);
+              return;
+            }
+            const nothingClose = (ranked[0]?.dist ?? 99) > 1.5;
+            if (r.confident && plausiblePlate(r.plate) && nothingClose) {
+              const n = normalizeVehicleNumber(r.plate);
+              // Two clear AI reads that agree → a vehicle we don't have yet.
+              if (n === lastNew) {
+                stopped = true;
+                haptic(25);
+                if (plates) setSheet({ kind: "notfound", display: r.plate });
+                else lookup(r.plate);
+                return;
+              }
+              lastNew = n;
+            }
+          }
+        }
+        await sleep(Math.max(300, AI_EVERY_MS - (Date.now() - t0)));
+      }
+    };
+    loop();
+    return () => {
+      stopped = true;
+    };
+  }, [cam, sheet, aiOn, grabGuide, openVehicle, lookup]);
 
   // ── Manual capture (shutter) ──────────────────────────────────────
   const capture = async () => {
@@ -381,8 +464,12 @@ function ScannerInner() {
     setCapturing(true);
     videoRef.current?.pause();
     try {
-      const texts = [];
-      for (const v of ["stretch", "otsu"] as Variant[]) texts.push(await ocr(preprocess(crop, v)));
+      const texts: string[] = [];
+      const ai = aiOn ? await aiRead(crop) : null;
+      if (ai?.plate) texts.push(ai.plate);
+      if (!ai?.plate || !ai.confident) {
+        for (const v of ["stretch", "otsu"] as Variant[]) texts.push(await ocr(preprocess(crop, v)));
+      }
       const plates = indexRef.current ?? [];
       // Use whichever read lands closest to a saved plate.
       let best = { ranked: rankPlates(texts[0], plates), text: texts[0] };
@@ -392,7 +479,7 @@ function ScannerInner() {
       }
       const hit = confidentMatch(best.ranked);
       if (hit) return openVehicle(hit.n, hit.d);
-      const guess = texts.map(guessPlate).find(plausiblePlate) ?? guessPlate(best.text);
+      const guess = texts.map(guessPlate).find(plausiblePlate) ?? guessPlate(best.text ?? "");
       setSheet({ kind: "confirm", text: guess, source: "ocr", suggest: suggestions(best.ranked) });
     } catch {
       toast.error(navigator.onLine ? "Couldn't read the plate. Type the number." : "Plate reading needs internet the first time.");
@@ -420,7 +507,7 @@ function ScannerInner() {
   const status =
     cam === "starting"
       ? "Starting camera…"
-      : !ocrReady
+      : !ocrReady && !aiOn
         ? "Getting the plate reader ready…"
         : capturing
           ? "Reading…"
@@ -531,7 +618,7 @@ function ScannerInner() {
             </button>
             <button
               onClick={capture}
-              disabled={capturing || cam !== "ready" || !ocrReady}
+              disabled={capturing || cam !== "ready" || (!ocrReady && !aiOn)}
               aria-label="Capture plate"
               className="pressable flex size-[76px] items-center justify-center rounded-full border-4 border-white/90 disabled:opacity-50"
             >
