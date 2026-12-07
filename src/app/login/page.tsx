@@ -20,7 +20,7 @@ export default async function LoginPage({
         className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[55vh] bg-[radial-gradient(60%_55%_at_50%_0%,var(--accent-soft),transparent)]"
       />
       <div className="flex flex-col items-center text-center">
-        <LogoMark className="size-14 rounded-[16px] shadow-[0_10px_30px_-4px_var(--accent-glow)]" />
+        <LogoMark className="size-16 shadow-[0_12px_36px_-6px_var(--accent-glow)]" />
         <h1 className="mt-4 text-[26px] font-semibold tracking-tight">{config.appName}</h1>
         <p className="text-[15px] text-muted">{config.shopName}</p>
       </div>
