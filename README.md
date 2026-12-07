@@ -1,36 +1,164 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Vehiq
 
-## Getting Started
+A mobile-only Progressive Web App for vehicle repair shops. The shop owner finds a customer by number plate or phone, calls or WhatsApps them, prints a QR sticker for the vehicle and scans it next time.
 
-First, run the development server:
+One deployment = one shop = one owner. No accounts, no sign-up. All shop branding comes from environment variables, so the same code serves a bike shop, a car garage or a lorry workshop.
+
+First client: **Mani Garage** (motorbikes, Sri Lanka).
+
+---
+
+## Stack
+
+- Next.js 15 (App Router, TypeScript, Server Actions) on Vercel
+- Prisma + PostgreSQL (Neon)
+- Tailwind CSS v4, shadcn-style components (vaul bottom sheets, sonner toasts), lucide-react, framer-motion
+- PWA with `@serwist/next` (manifest, service worker, offline fallback)
+- zod validation, bcrypt PIN, HMAC-signed session cookie (Web Crypto)
+- QR: `qrcode` (generate), native `BarcodeDetector` or `@zxing/browser` (scan)
+- Plate reading: `tesseract.js` (runs on the phone)
+
+## Screens
+
+| Route | What it does |
+|---|---|
+| `/login` | Logo, shop name, PIN field. 5 wrong tries → 5-minute lockout (per IP). |
+| `/` Search | Auto-focused search by partial plate, phone or name. "Recently viewed" when empty. |
+| `/v/[number]` | Plate badge, customer, **Call** / **WhatsApp**, QR code, Print sticker, Edit, Delete (bottom-sheet confirm). |
+| `/v/[number]/edit` | Edit form. Changing the number is allowed (duplicates are rejected). |
+| `/add` | Number, name, phone (+ type picker only when the shop has more than one type). `?number=` prefills. |
+| `/scan` | Full-screen camera. QR mode (default) or **Read plate** (OCR → confirm/edit → look up). Not found → "Register this vehicle". Manual entry if the camera is blocked. |
+| `/sticker/[number]` | 62 × 40 mm label: shop name, number, QR. Prints with the phone's print dialog. |
+| `/~offline` | Offline fallback. Shows the recently viewed customers saved on the phone, with Call buttons. |
+
+---
+
+## Environment variables
+
+| Variable | Required | Example | Notes |
+|---|---|---|---|
+| `DATABASE_URL` | yes | `postgresql://…neon.tech/neondb?sslmode=require` | Neon connection string. |
+| `ADMIN_PIN_HASH` | yes | `$2b$12$…` | bcrypt hash of the owner's PIN/password. Generate with `npm run hash-pin`. |
+| `SESSION_SECRET` | yes | 43 random chars | At least 32 characters. `npm run hash-pin` prints a fresh one. Changing it signs everyone out. |
+| `APP_NAME` | no | `Vehiq` | Product name on login, splash, install prompt and PWA manifest. |
+| `SHOP_NAME` | no | `Mani Garage` | Header, QR stickers, page footers. |
+| `DEFAULT_VEHICLE_TYPE` | no | `BIKE` | One of `BIKE`, `THREE_WHEELER`, `CAR`, `VAN`, `LORRY`, `OTHER`. |
+| `ENABLED_VEHICLE_TYPES` | no | `BIKE,THREE_WHEELER` | Types this shop handles. With one type (the default) the form has only 3 fields and labels say e.g. "Bike number". |
+| `ACCENT_COLOR` | no | `#5B5EF4` | Hex colour. Used across the UI and baked into the app icons at build time. |
+
+> **`.env` files and the `$` sign.** Next.js expands `$VAR` inside `.env` files, and bcrypt hashes are full of `$`. In `.env` / `.env.local` write each `$` as `\$`. In the Vercel dashboard paste the hash as it is. `npm run hash-pin` prints both forms.
+
+---
+
+## Local setup
+
+Requirements: Node 20+ and a Postgres database (a free Neon branch, or a local one).
+
+```bash
+npm install
+```
+
+```bash
+cp .env.example .env
+```
+
+```bash
+npm run hash-pin
+```
+
+Paste the printed `ADMIN_PIN_HASH` (escaped form) and `SESSION_SECRET` into `.env`, set `DATABASE_URL`, then:
+
+```bash
+npm run db:migrate
+```
+
+```bash
+npm run db:seed
+```
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000 and sign in with your PIN. The seed adds 10 sample bikes (`WP BAB-1234`, …).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+**No Postgres at hand?** `npx prisma dev -d` starts a local Prisma Postgres and prints a URL. Add `&pgbouncer=true&connection_limit=1` to that URL in `.env`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+**Testing on a real phone.** The camera only works over HTTPS (or on `localhost`). Deploy a preview to Vercel, or tunnel your dev server (for example `npx localtunnel --port 3000`). The service worker is disabled in `npm run dev`; use `npm run build && npm start` to test offline mode and install prompts.
 
-## Learn More
+### Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Script | Does |
+|---|---|
+| `npm run dev` | Dev server (no service worker). |
+| `npm run build` | Generates icons from `ACCENT_COLOR`, then `next build` (includes the service worker). |
+| `npm start` | Runs the production build. |
+| `npm run hash-pin` | Prompts for a PIN (hidden) and prints `ADMIN_PIN_HASH` + a fresh `SESSION_SECRET`. |
+| `npm run icons` | Regenerates PWA icons only. |
+| `npm run db:migrate` | Create/apply migrations in development. |
+| `npm run db:deploy` | Apply migrations in production. |
+| `npm run db:seed` | Insert 10 sample bikes (safe to re-run). |
+| `npm run db:studio` | Browse the data. |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+---
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Deploying a new shop on Vercel
 
-## Deploy on Vercel
+Each shop gets its own Vercel project and its own Neon database. Same Git repository.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. **Database.** In Neon, create a project (region close to the shop, e.g. Singapore for Sri Lanka). Copy the connection string.
+2. **PIN.** On your computer run `npm run hash-pin` and enter the owner's PIN. Keep the output.
+3. **Vercel project.** Vercel → Add New → Project → import this repository. Give it the shop's name (e.g. `vehiq-mani-garage`).
+4. **Environment variables** (Settings → Environment Variables, Production):
+   - `DATABASE_URL` = Neon string
+   - `ADMIN_PIN_HASH` = hash from step 2 (paste as-is, no backslashes)
+   - `SESSION_SECRET` = secret from step 2
+   - `SHOP_NAME`, `DEFAULT_VEHICLE_TYPE`, optionally `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `APP_NAME`
+5. **Build command.** Settings → Build & Development → Build Command: `npm run vercel-build`. It runs `prisma generate`, `prisma migrate deploy` (creates the tables), then the build.
+6. **Deploy.** Optionally add a custom domain (e.g. `mani.vehiq.lk`). The QR stickers encode the domain the page was opened on, so pick the final domain **before** printing stickers.
+7. **Install on the owner's phone.**
+   - Android (Chrome): open the site, sign in, tap **Install** on the Vehiq banner.
+   - iPhone (Safari): open the site, tap **Share → Add to Home Screen** (a one-time hint explains this).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Example for a car garage:
+
+```
+SHOP_NAME="Silva Auto Care"
+DEFAULT_VEHICLE_TYPE="CAR"
+ENABLED_VEHICLE_TYPES="CAR,VAN,THREE_WHEELER"
+ACCENT_COLOR="#10B981"
+```
+
+Changing branding env vars needs a redeploy (Vercel → Deployments → Redeploy), because the manifest, icons and static pages are built with them.
+
+To change the owner's PIN: run `npm run hash-pin`, replace `ADMIN_PIN_HASH` in Vercel, redeploy. To also sign out every device, change `SESSION_SECRET`.
+
+---
+
+## How it works
+
+**Auth.** No user table. `middleware.ts` checks a signed, httpOnly, `Secure`, `SameSite=Lax` cookie (90 days) on every page and API route except `/login`, the offline page and PWA assets. API routes answer `401` instead of redirecting. Failed logins are counted per IP in the `LoginAttempt` table, so the lockout works across serverless instances. Log out (⋯ menu) also clears the customer data cached on the phone.
+
+**Data.** `Vehicle.vehicleNumber` is the primary key, normalised (uppercase, no spaces/dashes: `WPBAB1234`); `displayNumber` keeps what the owner typed. Phones are validated as Sri Lankan mobiles (`07XXXXXXXX`, `+947XXXXXXXX`, with or without spaces) and stored as `+947XXXXXXXX`.
+
+**Offline.** The service worker precaches the app shell and the offline page, and caches each vehicle page you open (network-first, 4 s timeout, 60 pages, 30 days), so recently viewed vehicles open instantly and work without signal. Recently viewed customers are also kept on the phone for the Search screen and the offline page. Adding, editing and searching new records need a connection.
+
+**Plate reading.** Tesseract runs on the phone. The first use downloads the OCR engine and English model (~4 MB) from a CDN, so it needs internet once; after that the browser caches it. The result is always shown for the owner to confirm or fix before looking it up.
+
+**Stickers.** The QR encodes `https://<your-domain>/v/<NUMBER>`, so the phone's normal camera app opens the record too. The sticker page is sized for 62 × 40 mm labels; on a normal A4 printer it prints in the top-left corner.
+
+## Project layout
+
+```
+prisma/              schema, migrations, seed
+scripts/             hash-pin, gen-icons
+src/middleware.ts    auth gate
+src/app/login/       login page + server actions (login/logout, rate limit)
+src/app/(app)/       signed-in shell: search, scan, add, vehicle details/edit
+src/app/sticker/     printable QR sticker
+src/app/~offline/    offline fallback
+src/app/sw.ts        service worker (Serwist)
+src/app/manifest.ts  PWA manifest from env
+src/lib/             config (env), session, db, actions, validation, vehicle helpers, OCR
+src/components/      ui primitives, shell (header, tab bar, install prompt), vehicle widgets
+```

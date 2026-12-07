@@ -1,0 +1,200 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { History, Plus, ScanLine, Search, SearchX, X } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
+import { VehicleCard, VehicleCardSkeleton } from "@/components/vehicle/vehicle-card";
+import { clearRecent, useRecent } from "@/lib/recent";
+import { cn } from "@/lib/utils";
+import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, type VehicleDTO } from "@/lib/vehicle";
+
+const SS_KEY = "vehiq:last-query";
+
+type Status = "idle" | "loading" | "done" | "error";
+
+export function SearchView() {
+  const [q, setQ] = useState("");
+  const [results, setResults] = useState<VehicleDTO[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const recent = useRecent();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Restore the last query when coming back from a vehicle page.
+  useEffect(() => {
+    try {
+      const last = sessionStorage.getItem(SS_KEY);
+      if (last) setQ(last);
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(SS_KEY, q);
+    } catch {}
+    const term = q.trim();
+    if (!term) {
+      setStatus("idle");
+      setResults([]);
+      return;
+    }
+    setStatus((s) => (s === "done" ? s : "loading"));
+    const ctrl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        if (res.status === 401) {
+          window.location.href = "/login";
+          return;
+        }
+        if (!res.ok) throw new Error();
+        const data = (await res.json()) as { results: VehicleDTO[] };
+        setResults(data.results);
+        setStatus("done");
+      } catch (e) {
+        if ((e as Error).name !== "AbortError") setStatus("error");
+      }
+    }, 180);
+    return () => {
+      clearTimeout(t);
+      ctrl.abort();
+    };
+  }, [q]);
+
+  const term = q.trim();
+  const normalized = normalizeVehicleNumber(term);
+  const canRegister = VEHICLE_NUMBER_RE.test(normalized) && /\p{L}/u.test(normalized) && /\d/.test(normalized);
+
+  return (
+    <div className="px-4 pt-2">
+      <div className="relative">
+        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />
+        <input
+          ref={inputRef}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          autoFocus
+          type="search"
+          enterKeyHint="search"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          autoComplete="off"
+          spellCheck={false}
+          placeholder="Vehicle number or phone"
+          aria-label="Search vehicles"
+          className="h-16 w-full rounded-[22px] border border-border bg-surface pr-14 pl-12 text-[18px] font-medium shadow-soft outline-none transition-[border-color,box-shadow] duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
+        />
+        {q && (
+          <button
+            onClick={() => {
+              setQ("");
+              inputRef.current?.focus();
+            }}
+            aria-label="Clear"
+            className="pressable absolute top-1/2 right-2 flex size-12 -translate-y-1/2 items-center justify-center rounded-2xl text-muted"
+          >
+            <X className="size-5" />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-5">
+        {!term ? (
+          <RecentList recent={recent} />
+        ) : status === "loading" ? (
+          <div className="space-y-2.5">
+            {[0, 1, 2].map((i) => (
+              <VehicleCardSkeleton key={i} />
+            ))}
+          </div>
+        ) : status === "error" ? (
+          <Empty icon={<SearchX />} title="Couldn't search" text="Check your connection and try again." />
+        ) : results.length === 0 ? (
+          <div>
+            <Empty icon={<SearchX />} title="No match" text={`Nothing found for “${term}”.`} />
+            {canRegister && (
+              <Link
+                href={`/add?number=${encodeURIComponent(term)}`}
+                className={cn(buttonVariants({ size: "lg" }), "mt-2 w-full")}
+              >
+                <Plus /> Register {term.toUpperCase()}
+              </Link>
+            )}
+          </div>
+        ) : (
+          <ResultList items={results} />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ResultList({ items }: { items: VehicleDTO[] }) {
+  return (
+    <ul className="space-y-2.5">
+      <AnimatePresence initial={false}>
+        {items.map((v, i) => (
+          <motion.li
+            key={v.vehicleNumber}
+            layout="position"
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 6) * 0.025, duration: 0.18 } }}
+            exit={{ opacity: 0, transition: { duration: 0.1 } }}
+          >
+            <VehicleCard v={v} />
+          </motion.li>
+        ))}
+      </AnimatePresence>
+    </ul>
+  );
+}
+
+function RecentList({ recent }: { recent: VehicleDTO[] }) {
+  if (!recent.length) {
+    return (
+      <div className="mt-10 flex flex-col items-center text-center">
+        <div className="flex size-16 items-center justify-center rounded-3xl bg-accent-soft text-accent-ink">
+          <Search className="size-7" />
+        </div>
+        <p className="mt-4 text-[17px] font-semibold">Find a vehicle</p>
+        <p className="mt-1 max-w-[260px] text-sm text-muted">
+          Type part of a number plate or the customer&apos;s phone number.
+        </p>
+        <div className="mt-6 grid w-full grid-cols-2 gap-2.5">
+          <Link href="/scan" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
+            <ScanLine /> Scan
+          </Link>
+          <Link href="/add" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
+            <Plus /> Add
+          </Link>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <section>
+      <div className="mb-2.5 flex items-center justify-between px-1">
+        <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-muted uppercase">
+          <History className="size-4" /> Recently viewed
+        </h2>
+        <button onClick={clearRecent} className="pressable -mr-2 h-10 rounded-xl px-2 text-[13px] font-medium text-muted">
+          Clear
+        </button>
+      </div>
+      <ResultList items={recent} />
+    </section>
+  );
+}
+
+function Empty({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+  return (
+    <div className="flex flex-col items-center py-10 text-center">
+      <div className="flex size-14 items-center justify-center rounded-3xl bg-surface-2 text-muted [&_svg]:size-6">
+        {icon}
+      </div>
+      <p className="mt-4 text-[17px] font-semibold">{title}</p>
+      <p className="mt-1 text-sm text-muted">{text}</p>
+    </div>
+  );
+}

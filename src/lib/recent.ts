@@ -1,0 +1,67 @@
+"use client";
+
+import { useSyncExternalStore } from "react";
+import type { VehicleDTO } from "./vehicle";
+
+const KEY = "vehiq:recent";
+const MAX = 12;
+const listeners = new Set<() => void>();
+let cache: VehicleDTO[] | null = null;
+const EMPTY: VehicleDTO[] = [];
+
+function read(): VehicleDTO[] {
+  if (cache) return cache;
+  try {
+    cache = JSON.parse(localStorage.getItem(KEY) || "[]");
+    if (!Array.isArray(cache)) cache = [];
+  } catch {
+    cache = [];
+  }
+  return cache!;
+}
+
+function write(list: VehicleDTO[]) {
+  cache = list;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list));
+  } catch {}
+  listeners.forEach((l) => l());
+}
+
+export function addRecent(v: VehicleDTO) {
+  write([v, ...read().filter((x) => x.vehicleNumber !== v.vehicleNumber)].slice(0, MAX));
+}
+
+/** Replace an entry (e.g. after an edit that may change the number). */
+export function updateRecent(oldNumber: string, v: VehicleDTO) {
+  write([v, ...read().filter((x) => x.vehicleNumber !== oldNumber && x.vehicleNumber !== v.vehicleNumber)].slice(0, MAX));
+}
+
+export function removeRecent(vehicleNumber: string) {
+  write(read().filter((x) => x.vehicleNumber !== vehicleNumber));
+}
+
+export function clearRecent() {
+  write([]);
+}
+
+export function useRecent(): VehicleDTO[] {
+  return useSyncExternalStore(
+    (cb) => {
+      listeners.add(cb);
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === KEY) {
+          cache = null;
+          cb();
+        }
+      };
+      window.addEventListener("storage", onStorage);
+      return () => {
+        listeners.delete(cb);
+        window.removeEventListener("storage", onStorage);
+      };
+    },
+    read,
+    () => EMPTY,
+  );
+}

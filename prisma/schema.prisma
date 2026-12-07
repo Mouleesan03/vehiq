@@ -1,0 +1,40 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum VehicleType {
+  BIKE
+  THREE_WHEELER
+  CAR
+  VAN
+  LORRY
+  OTHER
+}
+
+model Vehicle {
+  /// Normalized: uppercase, no spaces/dashes. e.g. "WPBAB1234"
+  vehicleNumber String      @id
+  /// As typed. e.g. "WP BAB-1234"
+  displayNumber String
+  vehicleType   VehicleType @default(BIKE)
+  customerName  String
+  /// Stored as +947XXXXXXXX
+  phone         String
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([phone])
+}
+
+/// Failed-login throttle, keyed by client IP.
+model LoginAttempt {
+  key         String    @id
+  failures    Int       @default(0)
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
+}

@@ -1,0 +1,9 @@
+import type { Metadata } from "next";
+import { config } from "@/lib/config";
+import { OfflineView } from "./offline-view";
+
+export const metadata: Metadata = { title: "Offline" };
+
+export default function OfflinePage() {
+  return <OfflineView shopName={config.shopName} />;
+}
