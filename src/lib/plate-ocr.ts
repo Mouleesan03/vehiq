@@ -13,6 +13,7 @@ export function getOcrWorker(): Promise<Worker> {
       await worker.setParameters({
         tessedit_char_whitelist: "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789- ",
         tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        user_defined_dpi: "300",
       });
       return worker;
     })().catch((e) => {
@@ -23,34 +24,99 @@ export function getOcrWorker(): Promise<Worker> {
   return workerPromise;
 }
 
-/** Grayscale + contrast stretch + upscale, which helps Tesseract a lot. */
-export function preprocess(src: HTMLCanvasElement): HTMLCanvasElement {
-  const targetW = 1000;
-  const scale = Math.max(1, targetW / src.width);
-  const out = document.createElement("canvas");
-  out.width = Math.round(src.width * scale);
-  out.height = Math.round(src.height * scale);
-  const ctx = out.getContext("2d", { willReadFrequently: true })!;
-  ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(src, 0, 0, out.width, out.height);
-  const img = ctx.getImageData(0, 0, out.width, out.height);
+export type Variant = "stretch" | "otsu";
+
+/**
+ * Prepare a plate crop for Tesseract:
+ * grayscale → contrast stretch → (otsu: black/white threshold) → dark text on
+ * light background (inverts white-on-black plates) → white margin → ~900px wide.
+ */
+export function preprocess(src: HTMLCanvasElement, variant: Variant = "stretch"): HTMLCanvasElement {
+  const targetW = 900;
+  const scale = Math.min(3, Math.max(0.5, targetW / src.width));
+  const w = Math.round(src.width * scale);
+  const h = Math.round(src.height * scale);
+  const pad = Math.round(h * 0.12);
+
+  const work = document.createElement("canvas");
+  work.width = w;
+  work.height = h;
+  const wctx = work.getContext("2d", { willReadFrequently: true })!;
+  wctx.imageSmoothingQuality = "high";
+  wctx.drawImage(src, 0, 0, w, h);
+  const img = wctx.getImageData(0, 0, w, h);
   const d = img.data;
-  let min = 255;
-  let max = 0;
-  const gray = new Uint8ClampedArray(d.length / 4);
-  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
-    const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+  const n = w * h;
+
+  const gray = new Uint8ClampedArray(n);
+  const hist = new Uint32Array(256);
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    const g = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) | 0;
     gray[j] = g;
-    if (g < min) min = g;
-    if (g > max) max = g;
+    hist[g]++;
   }
-  const range = Math.max(1, max - min);
-  for (let i = 0, j = 0; i < d.length; i += 4, j++) {
-    const v = ((gray[j] - min) / range) * 255;
+  // Robust min/max (ignore 1% outliers: glare, shadows).
+  let lo = 0;
+  let hi = 255;
+  for (let acc = 0; lo < 255 && (acc += hist[lo]) < n * 0.01; lo++);
+  for (let acc = 0; hi > 0 && (acc += hist[hi]) < n * 0.01; hi--);
+  const range = Math.max(1, hi - lo);
+  for (let j = 0; j < n; j++) gray[j] = ((gray[j] - lo) * 255) / range;
+
+  let threshold = 128;
+  if (variant === "otsu") {
+    const h2 = new Uint32Array(256);
+    for (let j = 0; j < n; j++) h2[gray[j]]++;
+    let sum = 0;
+    for (let t = 0; t < 256; t++) sum += t * h2[t];
+    let sumB = 0;
+    let wB = 0;
+    let best = 0;
+    for (let t = 0; t < 256; t++) {
+      wB += h2[t];
+      if (!wB) continue;
+      const wF = n - wB;
+      if (!wF) break;
+      sumB += t * h2[t];
+      const mB = sumB / wB;
+      const mF = (sum - sumB) / wF;
+      const between = wB * wF * (mB - mF) ** 2;
+      if (between > best) {
+        best = between;
+        threshold = t;
+      }
+    }
+  }
+
+  // Plates are mostly background: if most pixels are dark, the text is light → invert.
+  let dark = 0;
+  for (let j = 0; j < n; j++) if (gray[j] < threshold) dark++;
+  const invert = dark > n * 0.55;
+
+  for (let i = 0, j = 0; j < n; i += 4, j++) {
+    let v = gray[j];
+    if (variant === "otsu") v = v < threshold ? 0 : 255;
+    if (invert) v = 255 - v;
     d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 255;
   }
-  ctx.putImageData(img, 0, 0);
+  wctx.putImageData(img, 0, 0);
+
+  const out = document.createElement("canvas");
+  out.width = w + pad * 2;
+  out.height = h + pad * 2;
+  const octx = out.getContext("2d")!;
+  octx.fillStyle = "#fff";
+  octx.fillRect(0, 0, out.width, out.height);
+  octx.drawImage(work, pad, pad);
   return out;
+}
+
+/** OCR one prepared image; returns the raw text (may be empty). */
+export async function ocr(canvas: HTMLCanvasElement): Promise<string> {
+  const worker = await getOcrWorker();
+  const { data } = await worker.recognize(canvas);
+  return data.text ?? "";
 }
 
 const TO_DIGIT: Record<string, string> = { O: "0", Q: "0", D: "0", I: "1", L: "1", Z: "2", S: "5", B: "8", G: "6", T: "7" };

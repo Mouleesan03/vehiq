@@ -5,26 +5,34 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { CameraOff, Keyboard, Loader2, Plus, QrCode, RotateCcw, ScanText, Search, X, Zap, ZapOff } from "lucide-react";
+import { Camera, CameraOff, Keyboard, Loader2, Plus, RotateCcw, ScanLine, Search, X, Zap, ZapOff } from "lucide-react";
 import { toast } from "sonner";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from "@/components/ui/drawer";
 import { Plate } from "@/components/vehicle/plate";
-import { getOcrWorker, guessPlate, preprocess } from "@/lib/plate-ocr";
+import { getOcrWorker, guessPlate, ocr, preprocess, type Variant } from "@/lib/plate-ocr";
+import { confidentMatch, rankPlates, suggestions, type PlateEntry } from "@/lib/plate-match";
 import { cn, haptic } from "@/lib/utils";
 import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, vehicleNumberFromQr } from "@/lib/vehicle";
 
-type Mode = "qr" | "plate";
 type Cam = "starting" | "ready" | "denied" | "unavailable" | "error";
 type Sheet =
-  | { kind: "confirm"; text: string; source: "ocr" | "manual" }
+  | { kind: "confirm"; text: string; source: "ocr" | "manual"; suggest: PlateEntry[] }
   | { kind: "looking"; display: string }
   | { kind: "notfound"; display: string }
   | null;
 
 type Detector = { detect: (src: CanvasImageSource) => Promise<{ rawValue: string }[]> };
 type QrReader = { decodeFromCanvas: (c: HTMLCanvasElement) => { getText: () => string } };
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** "WP BAB-1234"-like: 2–5 letters then 4 digits, or old numeric "65-1234". */
+function plausiblePlate(guess: string): boolean {
+  const n = normalizeVehicleNumber(guess);
+  return /^[A-Z]{2,5}\d{4}$/.test(n) || /^\d{2,3}\d{4}$/.test(n);
+}
 
 export function Scanner() {
   // Portal to <body> so no page-transition wrapper can sit above the full-screen camera.
@@ -38,11 +46,44 @@ function ScannerInner() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const guideRef = useRef<HTMLDivElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const [mode, setMode] = useState<Mode>("qr");
+  const pausedRef = useRef(false);
+  const doneRef = useRef(false);
   const [cam, setCam] = useState<Cam>("starting");
   const [torch, setTorch] = useState<{ supported: boolean; on: boolean }>({ supported: false, on: false });
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [reading, setReading] = useState(false);
+  const [capturing, setCapturing] = useState(false);
+  const [live, setLive] = useState("");
+  const [slow, setSlow] = useState(false);
+  const [ocrReady, setOcrReady] = useState(false);
+  const [index, setIndex] = useState<PlateEntry[] | null>(null);
+  const indexRef = useRef<PlateEntry[] | null>(null);
+
+  // ── Saved plates (for matching what the camera reads) ─────────────
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/plates", { cache: "no-store" })
+      .then(async (r) => {
+        if (r.status === 401) {
+          window.location.href = "/login?next=/scan";
+          return;
+        }
+        if (!r.ok) throw new Error();
+        const { plates } = (await r.json()) as { plates: PlateEntry[] };
+        if (!cancelled) {
+          indexRef.current = plates;
+          setIndex(plates);
+        }
+      })
+      .catch(() => {
+        /* offline: plate reads fall back to a server look-up */
+      });
+    getOcrWorker()
+      .then(() => !cancelled && setOcrReady(true))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // ── Camera lifecycle ──────────────────────────────────────────────
   const stopCamera = useCallback(() => {
@@ -69,7 +110,13 @@ function ScannerInner() {
       video.srcObject = stream;
       await video.play().catch(() => {});
       const track = stream.getVideoTracks()[0];
-      const caps = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & { torch?: boolean };
+      const caps = (track.getCapabilities?.() ?? {}) as MediaTrackCapabilities & {
+        torch?: boolean;
+        focusMode?: string[];
+      };
+      if (caps.focusMode?.includes("continuous")) {
+        track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] }).catch(() => {});
+      }
       setTorch({ supported: !!caps.torch, on: false });
       setCam("ready");
     } catch (e) {
@@ -103,13 +150,32 @@ function ScannerInner() {
     }
   };
 
-  // ── Look-up ───────────────────────────────────────────────────────
+  // ── Opening results ───────────────────────────────────────────────
+  const openVehicle = useCallback(
+    (n: string, display: string) => {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      haptic(20);
+      setSheet({ kind: "looking", display });
+      router.push(`/v/${encodeURIComponent(n)}`);
+    },
+    [router],
+  );
+
+  /** Typed or confirmed number: saved → open, otherwise offer to register. */
   const lookup = useCallback(
     async (input: string) => {
       const n = normalizeVehicleNumber(input);
       const display = input.trim().toUpperCase() || n;
       if (!VEHICLE_NUMBER_RE.test(n)) {
         toast.error("That doesn't look like a vehicle number");
+        return;
+      }
+      const known = indexRef.current?.find((p) => p.n === n);
+      if (known) return openVehicle(known.n, known.d);
+      if (indexRef.current) {
+        haptic(25);
+        setSheet({ kind: "notfound", display });
         return;
       }
       setSheet({ kind: "looking", display });
@@ -119,11 +185,7 @@ function ScannerInner() {
           window.location.href = "/login?next=/scan";
           return;
         }
-        if (res.ok) {
-          haptic(15);
-          router.push(`/v/${encodeURIComponent(n)}`);
-          return;
-        }
+        if (res.ok) return openVehicle(n, display);
         if (res.status === 404) {
           haptic(25);
           setSheet({ kind: "notfound", display });
@@ -132,15 +194,38 @@ function ScannerInner() {
         throw new Error();
       } catch {
         toast.error(navigator.onLine ? "Couldn't check. Try again." : "You're offline");
-        setSheet({ kind: "confirm", text: display, source: "manual" });
+        setSheet({ kind: "confirm", text: display, source: "manual", suggest: [] });
       }
     },
-    [router],
+    [openVehicle],
   );
 
-  // ── QR loop ───────────────────────────────────────────────────────
+  // ── Frame helpers ─────────────────────────────────────────────────
+  /** The part of the video inside the on-screen guide box. */
+  const grabGuide = useCallback((): HTMLCanvasElement | null => {
+    const v = videoRef.current;
+    const g = guideRef.current;
+    if (!v || !g || v.readyState < 2 || !v.videoWidth) return null;
+    const vr = v.getBoundingClientRect();
+    const gr = g.getBoundingClientRect();
+    const scale = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight); // object-fit: cover
+    const ox = vr.left + (vr.width - v.videoWidth * scale) / 2;
+    const oy = vr.top + (vr.height - v.videoHeight * scale) / 2;
+    const sx = Math.max(0, (gr.left - ox) / scale);
+    const sy = Math.max(0, (gr.top - oy) / scale);
+    const sw = Math.min(v.videoWidth - sx, gr.width / scale);
+    const sh = Math.min(v.videoHeight - sy, gr.height / scale);
+    if (sw < 20 || sh < 20) return null;
+    const c = document.createElement("canvas");
+    c.width = Math.round(sw);
+    c.height = Math.round(sh);
+    c.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c;
+  }, []);
+
+  // ── QR loop (runs alongside plate reading) ────────────────────────
   useEffect(() => {
-    if (cam !== "ready" || mode !== "qr" || sheet) return;
+    if (cam !== "ready" || sheet) return;
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
     const canvas = document.createElement("canvas");
@@ -149,7 +234,9 @@ function ScannerInner() {
     let reader: QrReader | null = null;
 
     const setup = async () => {
-      const BD = (window as unknown as { BarcodeDetector?: { new (o: object): Detector; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+      const BD = (window as unknown as {
+        BarcodeDetector?: { new (o: object): Detector; getSupportedFormats?: () => Promise<string[]> };
+      }).BarcodeDetector;
       if (BD) {
         try {
           const formats = (await BD.getSupportedFormats?.()) ?? [];
@@ -165,8 +252,8 @@ function ScannerInner() {
     const tick = async () => {
       if (stopped) return;
       const v = videoRef.current;
-      if (v && v.readyState >= 2 && v.videoWidth) {
-        const side = Math.min(v.videoWidth, v.videoHeight) * 0.8;
+      if (v && v.readyState >= 2 && v.videoWidth && !pausedRef.current) {
+        const side = Math.min(v.videoWidth, v.videoHeight) * 0.85;
         const sx = (v.videoWidth - side) / 2;
         const sy = (v.videoHeight - side) / 2;
         const size = Math.min(720, Math.round(side));
@@ -177,14 +264,16 @@ function ScannerInner() {
           if (detector) text = (await detector.detect(canvas))[0]?.rawValue ?? null;
           else if (reader) text = reader.decodeFromCanvas(canvas).getText();
         } catch {
-          /* nothing found in this frame */
+          /* nothing in this frame */
         }
         if (stopped) return;
         if (text) {
           const n = vehicleNumberFromQr(text);
           if (n) {
-            haptic(15);
-            lookup(n);
+            stopped = true;
+            const known = indexRef.current?.find((p) => p.n === n);
+            if (known) openVehicle(known.n, known.d);
+            else lookup(n);
             return;
           }
           toast.error("That QR code isn't a vehicle sticker");
@@ -192,7 +281,7 @@ function ScannerInner() {
           return;
         }
       }
-      timer = setTimeout(tick, 120);
+      timer = setTimeout(tick, 160);
     };
 
     setup().then(tick);
@@ -200,55 +289,144 @@ function ScannerInner() {
       stopped = true;
       clearTimeout(timer);
     };
-  }, [cam, mode, sheet, lookup]);
+  }, [cam, sheet, lookup, openVehicle]);
 
-  // Warm up OCR as soon as plate mode is chosen.
+  // ── Automatic plate reading ───────────────────────────────────────
   useEffect(() => {
-    if (mode === "plate") getOcrWorker().catch(() => {});
-  }, [mode]);
+    if (cam !== "ready" || sheet || !ocrReady) return;
+    let stopped = false;
+    let frame = 0;
+    let lastHit = "";
+    let hitStreak = 0;
+    let lastGuess = "";
+    let guessStreak = 0;
+    const started = Date.now();
+    setSlow(false);
 
-  // ── Plate capture ─────────────────────────────────────────────────
-  const capturePlate = async () => {
-    const v = videoRef.current;
-    const g = guideRef.current;
-    if (!v || !g || !v.videoWidth || reading) return;
+    const loop = async () => {
+      while (!stopped) {
+        if (pausedRef.current) {
+          await sleep(200);
+          continue;
+        }
+        const crop = grabGuide();
+        if (!crop) {
+          await sleep(250);
+          continue;
+        }
+        const variant: Variant = frame++ % 2 ? "otsu" : "stretch";
+        let text = "";
+        try {
+          text = await ocr(preprocess(crop, variant));
+        } catch {
+          await sleep(800);
+          continue;
+        }
+        if (stopped || pausedRef.current) continue;
+
+        const guess = guessPlate(text);
+        setLive(guess);
+        const plates = indexRef.current;
+
+        if (plates?.length) {
+          const ranked = rankPlates(text, plates);
+          const hit = confidentMatch(ranked);
+          if (hit) {
+            hitStreak = hit.n === lastHit ? hitStreak + 1 : 1;
+            lastHit = hit.n;
+            // An exact read opens at once; a look-alike read must repeat on a second frame.
+            if (ranked[0].dist === 0 || hitStreak >= 2) {
+              stopped = true;
+              openVehicle(hit.n, hit.d);
+              return;
+            }
+          } else {
+            lastHit = "";
+            hitStreak = 0;
+          }
+        }
+
+        // A clear plate that matches nothing saved, read the same way 3 times → new vehicle.
+        if (guess && plausiblePlate(guess)) {
+          const g = normalizeVehicleNumber(guess);
+          guessStreak = g === lastGuess ? guessStreak + 1 : 1;
+          lastGuess = g;
+          const nothingClose = !plates || (rankPlates(guess, plates, 1)[0]?.dist ?? 99) > 1.5;
+          if (guessStreak >= 3 && nothingClose) {
+            stopped = true;
+            haptic(25);
+            if (plates) setSheet({ kind: "notfound", display: guess });
+            else lookup(guess);
+            return;
+          }
+        }
+
+        if (Date.now() - started > 9000) setSlow(true);
+        await sleep(120);
+      }
+    };
+    loop();
+    return () => {
+      stopped = true;
+    };
+  }, [cam, sheet, ocrReady, grabGuide, openVehicle, lookup]);
+
+  // ── Manual capture (shutter) ──────────────────────────────────────
+  const capture = async () => {
+    if (capturing) return;
+    const crop = grabGuide();
+    if (!crop) return;
     haptic(12);
-    setReading(true);
+    pausedRef.current = true;
+    setCapturing(true);
+    videoRef.current?.pause();
     try {
-      const vr = v.getBoundingClientRect();
-      const gr = g.getBoundingClientRect();
-      // Map the on-screen guide to video pixels (video uses object-fit: cover).
-      const scale = Math.max(vr.width / v.videoWidth, vr.height / v.videoHeight);
-      const ox = vr.left + (vr.width - v.videoWidth * scale) / 2;
-      const oy = vr.top + (vr.height - v.videoHeight * scale) / 2;
-      const sx = Math.max(0, (gr.left - ox) / scale);
-      const sy = Math.max(0, (gr.top - oy) / scale);
-      const sw = Math.min(v.videoWidth - sx, gr.width / scale);
-      const sh = Math.min(v.videoHeight - sy, gr.height / scale);
-      const c = document.createElement("canvas");
-      c.width = Math.round(sw);
-      c.height = Math.round(sh);
-      c.getContext("2d")!.drawImage(v, sx, sy, sw, sh, 0, 0, c.width, c.height);
-      v.pause();
-
-      const worker = await getOcrWorker();
-      const { data } = await worker.recognize(preprocess(c));
-      const guess = guessPlate(data.text);
-      if (!guess) toast("Couldn't read it clearly — type the number");
-      setSheet({ kind: "confirm", text: guess, source: "ocr" });
+      const texts = [];
+      for (const v of ["stretch", "otsu"] as Variant[]) texts.push(await ocr(preprocess(crop, v)));
+      const plates = indexRef.current ?? [];
+      // Use whichever read lands closest to a saved plate.
+      let best = { ranked: rankPlates(texts[0], plates), text: texts[0] };
+      for (const t of texts.slice(1)) {
+        const ranked = rankPlates(t, plates);
+        if ((ranked[0]?.dist ?? 99) < (best.ranked[0]?.dist ?? 99)) best = { ranked, text: t };
+      }
+      const hit = confidentMatch(best.ranked);
+      if (hit) return openVehicle(hit.n, hit.d);
+      const guess = texts.map(guessPlate).find(plausiblePlate) ?? guessPlate(best.text);
+      setSheet({ kind: "confirm", text: guess, source: "ocr", suggest: suggestions(best.ranked) });
     } catch {
-      toast.error(navigator.onLine ? "Plate reader failed. Type the number instead." : "Plate reading needs internet the first time.");
-      setSheet({ kind: "confirm", text: "", source: "manual" });
+      toast.error(navigator.onLine ? "Couldn't read the plate. Type the number." : "Plate reading needs internet the first time.");
+      setSheet({ kind: "confirm", text: "", source: "manual", suggest: [] });
     } finally {
-      setReading(false);
-      v.play().catch(() => {});
+      setCapturing(false);
+      pausedRef.current = false;
+      videoRef.current?.play().catch(() => {});
     }
   };
 
-  const closeSheet = () => setSheet(null);
+  const openTyped = () => {
+    const ranked = live && indexRef.current ? rankPlates(live, indexRef.current) : [];
+    setSheet({ kind: "confirm", text: live, source: live ? "ocr" : "manual", suggest: suggestions(ranked) });
+  };
+
+  const closeSheet = () => {
+    doneRef.current = false;
+    setLive("");
+    setSheet(null);
+  };
 
   // ── Render ────────────────────────────────────────────────────────
   const blocked = cam === "denied" || cam === "unavailable" || cam === "error";
+  const status =
+    cam === "starting"
+      ? "Starting camera…"
+      : !ocrReady
+        ? "Getting the plate reader ready…"
+        : capturing
+          ? "Reading…"
+          : slow
+            ? "Hold closer & steady — or tap the shutter"
+            : "Point at the number plate or QR sticker";
 
   return (
     <div className="fixed inset-0 z-[35] mx-auto max-w-[480px] overflow-hidden bg-black text-white">
@@ -265,26 +443,21 @@ function ScannerInner() {
 
       {/* Guide frame */}
       {!blocked && (
-        <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] bottom-[calc(11rem+env(safe-area-inset-bottom))] flex items-center justify-center">
-          <motion.div
+        <div className="pointer-events-none absolute inset-x-0 top-[calc(env(safe-area-inset-top)+4.5rem)] bottom-[calc(13rem+env(safe-area-inset-bottom))] flex items-center justify-center">
+          <div
             ref={guideRef}
-            layout
-            transition={{ type: "spring", stiffness: 380, damping: 34 }}
-            className={cn(
-              "relative rounded-3xl shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]",
-              mode === "qr" ? "aspect-square w-[min(68vw,280px)]" : "aspect-[2/1] w-[min(86vw,380px)]",
-            )}
+            className="relative aspect-[16/9] w-[min(86vw,380px)] rounded-3xl shadow-[0_0_0_9999px_rgb(0_0_0/0.55)]"
           >
             <Corners />
-            {mode === "qr" && cam === "ready" && !sheet && (
+            {cam === "ready" && !sheet && !capturing && (
               <span className="absolute inset-x-4 h-0.5 animate-[scan-line_2.4s_ease-in-out_infinite] rounded-full bg-accent shadow-[0_0_16px_var(--accent)]" />
             )}
-            {reading && (
+            {capturing && (
               <div className="absolute inset-0 flex items-center justify-center rounded-3xl bg-black/40 backdrop-blur-[2px]">
                 <Loader2 className="size-8 animate-spin" />
               </div>
             )}
-          </motion.div>
+          </div>
         </div>
       )}
 
@@ -298,29 +471,9 @@ function ScannerInner() {
           <X className="size-6" />
         </Link>
         <div className="flex flex-1 justify-center">
-          <div className="relative flex rounded-2xl bg-black/40 p-1 backdrop-blur-md">
-            {(["qr", "plate"] as const).map((m) => (
-              <button
-                key={m}
-                onClick={() => {
-                  haptic();
-                  setMode(m);
-                }}
-                aria-pressed={mode === m}
-                className="pressable relative flex h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold"
-              >
-                {mode === m && (
-                  <motion.span
-                    layoutId="scan-mode"
-                    className="absolute inset-0 rounded-xl bg-white/20"
-                    transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                  />
-                )}
-                {m === "qr" ? <QrCode className="relative size-4" /> : <ScanText className="relative size-4" />}
-                <span className="relative">{m === "qr" ? "QR code" : "Read plate"}</span>
-              </button>
-            ))}
-          </div>
+          <p className="flex h-12 items-center gap-2 rounded-2xl bg-black/40 px-4 text-sm font-semibold backdrop-blur-md">
+            <ScanLine className="size-4" /> Scan plate or QR
+          </p>
         </div>
         {torch.supported ? (
           <button
@@ -341,48 +494,72 @@ function ScannerInner() {
 
       {/* Bottom controls */}
       {!blocked && (
-        <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-4 px-6">
-          <p className="rounded-full bg-black/40 px-4 py-1.5 text-center text-sm text-white/85 backdrop-blur-md">
-            {cam === "starting"
-              ? "Starting camera…"
-              : mode === "qr"
-                ? "Point at the QR sticker"
-                : reading
-                  ? "Reading plate…"
-                  : "Fit the number plate in the frame"}
-          </p>
+        <div className="absolute inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] flex flex-col items-center gap-3 px-6">
+          <AnimatePresence mode="wait">
+            {live && !capturing ? (
+              <motion.button
+                key="live"
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0 }}
+                onClick={openTyped}
+                className="pressable flex items-center gap-2 rounded-2xl bg-black/55 py-1.5 pr-3 pl-1.5 backdrop-blur-md"
+                aria-label={`Reading ${live}. Tap to edit.`}
+              >
+                <Plate number={live} size="sm" />
+                <span className="text-xs text-white/70">tap to fix</span>
+              </motion.button>
+            ) : (
+              <motion.p
+                key="status"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                className="rounded-full bg-black/40 px-4 py-1.5 text-center text-sm text-white/85 backdrop-blur-md"
+              >
+                {status}
+              </motion.p>
+            )}
+          </AnimatePresence>
           <div className="flex h-[76px] items-center gap-6">
             <button
-              onClick={() => setSheet({ kind: "confirm", text: "", source: "manual" })}
+              onClick={() => setSheet({ kind: "confirm", text: "", source: "manual", suggest: [] })}
               aria-label="Type number"
               className="pressable flex size-12 items-center justify-center rounded-2xl bg-black/40 backdrop-blur-md"
             >
               <Keyboard className="size-5" />
             </button>
-            <AnimatePresence>
-              {mode === "plate" && (
-                <motion.button
-                  initial={{ scale: 0.6, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.6, opacity: 0 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 28 }}
-                  onClick={capturePlate}
-                  disabled={reading || cam !== "ready"}
-                  aria-label="Capture plate"
-                  className="pressable flex size-[76px] items-center justify-center rounded-full border-4 border-white/90 disabled:opacity-50"
-                >
-                  <span className="size-[58px] rounded-full bg-white" />
-                </motion.button>
-              )}
-            </AnimatePresence>
-            {mode === "plate" && <span className="size-12" />}
+            <button
+              onClick={capture}
+              disabled={capturing || cam !== "ready" || !ocrReady}
+              aria-label="Capture plate"
+              className="pressable flex size-[76px] items-center justify-center rounded-full border-4 border-white/90 disabled:opacity-50"
+            >
+              <span className="flex size-[58px] items-center justify-center rounded-full bg-white text-black">
+                {capturing ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
+              </span>
+            </button>
+            <span className="flex size-12 items-center justify-center text-[10px] leading-tight text-white/60">
+              {index ? `${index.length} saved` : ""}
+            </span>
           </div>
         </div>
       )}
 
-      {blocked && <CameraProblem cam={cam} onRetry={startCamera} onType={() => setSheet({ kind: "confirm", text: "", source: "manual" })} />}
+      {blocked && (
+        <CameraProblem
+          cam={cam}
+          onRetry={startCamera}
+          onType={() => setSheet({ kind: "confirm", text: "", source: "manual", suggest: [] })}
+        />
+      )}
 
-      <ResultSheet sheet={sheet} onClose={closeSheet} onLookup={lookup} onRetake={closeSheet} />
+      <ResultSheet
+        sheet={sheet}
+        onClose={closeSheet}
+        onLookup={lookup}
+        onPick={(p) => openVehicle(p.n, p.d)}
+      />
     </div>
   );
 }
@@ -436,12 +613,12 @@ function ResultSheet({
   sheet,
   onClose,
   onLookup,
-  onRetake,
+  onPick,
 }: {
   sheet: Sheet;
   onClose: () => void;
   onLookup: (n: string) => void;
-  onRetake: () => void;
+  onPick: (p: PlateEntry) => void;
 }) {
   const [text, setText] = useState("");
   const confirmText = sheet?.kind === "confirm" ? sheet.text : null;
@@ -460,44 +637,60 @@ function ResultSheet({
             }}
           >
             <DrawerTitle className="text-xl font-semibold">
-              {sheet.source === "ocr" && sheet.text ? "Is this the number?" : "Enter vehicle number"}
+              {sheet.suggest.length ? "Did you mean?" : sheet.text ? "Is this the number?" : "Enter vehicle number"}
             </DrawerTitle>
             <DrawerDescription className="mt-1 text-sm text-muted">
-              {sheet.source === "ocr" ? "Check it and fix any mistakes." : "Type the number plate to look it up."}
+              {sheet.suggest.length
+                ? "Tap the right one, or fix the number below."
+                : sheet.source === "ocr"
+                  ? "Check it and fix any mistakes."
+                  : "Type the number plate to look it up."}
             </DrawerDescription>
+
+            {sheet.suggest.length > 0 && (
+              <ul className="mt-4 space-y-2">
+                {sheet.suggest.map((p) => (
+                  <li key={p.n}>
+                    <button
+                      type="button"
+                      onClick={() => onPick(p)}
+                      className="pressable flex w-full items-center gap-3 rounded-2xl border border-border bg-surface-2 p-3 text-left"
+                    >
+                      <Plate number={p.d} size="sm" />
+                      <span className="min-w-0 flex-1 truncate text-[15px] font-medium">{p.c}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+
             <Input
               value={text}
               onChange={(e) => setText(e.target.value.toUpperCase())}
               placeholder="WP BAB-1234"
-              autoFocus
+              autoFocus={!sheet.suggest.length}
               autoCapitalize="characters"
               autoCorrect="off"
               autoComplete="off"
               spellCheck={false}
               enterKeyHint="search"
-              className="mt-5 h-16 text-center font-mono text-2xl font-bold tracking-wider placeholder:font-sans placeholder:text-lg placeholder:font-normal placeholder:tracking-normal"
+              className="mt-4 h-16 text-center font-mono text-2xl font-bold tracking-wider placeholder:font-sans placeholder:text-lg placeholder:font-normal placeholder:tracking-normal"
             />
-            <Button type="submit" size="lg" className="mt-4 w-full" disabled={!text.trim()}>
+            <Button type="submit" size="lg" className="mt-3 w-full" disabled={!text.trim()}>
               <Search /> Look up
             </Button>
-            <Button variant="ghost" size="lg" className="mt-2 w-full" onClick={onRetake}>
-              {sheet.source === "ocr" ? (
-                <>
-                  <RotateCcw /> Retake
-                </>
-              ) : (
-                "Cancel"
-              )}
+            <Button variant="ghost" size="lg" className="mt-1 w-full" onClick={onClose}>
+              <RotateCcw /> Scan again
             </Button>
           </form>
         )}
 
         {sheet?.kind === "looking" && (
           <div className="flex flex-col items-center py-6">
-            <DrawerTitle className="sr-only">Looking up</DrawerTitle>
+            <DrawerTitle className="sr-only">Opening</DrawerTitle>
             <Plate number={sheet.display} size="lg" />
             <p className="mt-5 flex items-center gap-2 text-[15px] text-muted">
-              <Loader2 className="size-4 animate-spin" /> Looking up…
+              <Loader2 className="size-4 animate-spin" /> Opening…
             </p>
           </div>
         )}
@@ -507,7 +700,7 @@ function ResultSheet({
             <Plate number={sheet.display} size="lg" />
             <DrawerTitle className="mt-5 text-xl font-semibold">Not registered yet</DrawerTitle>
             <DrawerDescription className="mt-1 text-[15px] text-muted">
-              No customer is saved for this number.
+              No customer is saved for this number. Check the number on the next screen.
             </DrawerDescription>
             <Link
               href={`/add?number=${encodeURIComponent(sheet.display)}`}
@@ -516,7 +709,7 @@ function ResultSheet({
               <Plus /> Register this vehicle
             </Link>
             <Button variant="ghost" size="lg" className="mt-2 w-full" onClick={onClose}>
-              Scan again
+              <RotateCcw /> Scan again
             </Button>
           </div>
         )}
