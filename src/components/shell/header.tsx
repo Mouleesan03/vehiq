@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from "@/components/ui/drawer";
 import { logout } from "@/app/login/actions";
 import { clearRecent } from "@/lib/recent";
+import { clearIndex } from "@/lib/vehicle-index";
 import { ThemeSwitch } from "./theme-switch";
 
 export function Header({ appName, shopName }: { appName: string; shopName: string }) {
@@ -47,6 +48,7 @@ export function Header({ appName, shopName }: { appName: string; shopName: strin
               start(async () => {
                 // Forget customer data cached on this device.
                 clearRecent();
+                clearIndex();
                 try {
                   sessionStorage.clear();
                   navigator.serviceWorker?.controller?.postMessage({ type: "VEHIQ_CLEAR" });

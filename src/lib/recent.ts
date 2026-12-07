@@ -2,6 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { VehicleDTO } from "./vehicle";
+import { removeFromIndex, upsertIndex } from "./vehicle-index";
 
 const KEY = "vehiq:recent";
 const MAX = 12;
@@ -29,15 +30,18 @@ function write(list: VehicleDTO[]) {
 }
 
 export function addRecent(v: VehicleDTO) {
+  upsertIndex(v);
   write([v, ...read().filter((x) => x.vehicleNumber !== v.vehicleNumber)].slice(0, MAX));
 }
 
 /** Replace an entry (e.g. after an edit that may change the number). */
 export function updateRecent(oldNumber: string, v: VehicleDTO) {
+  upsertIndex(v, oldNumber);
   write([v, ...read().filter((x) => x.vehicleNumber !== oldNumber && x.vehicleNumber !== v.vehicleNumber)].slice(0, MAX));
 }
 
 export function removeRecent(vehicleNumber: string) {
+  removeFromIndex(vehicleNumber);
   write(read().filter((x) => x.vehicleNumber !== vehicleNumber));
 }
 

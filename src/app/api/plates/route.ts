@@ -10,12 +10,12 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const rows = await db.vehicle.findMany({
-      select: { vehicleNumber: true, displayNumber: true, customerName: true },
+      select: { vehicleNumber: true, displayNumber: true, customerName: true, phone: true, vehicleType: true },
       orderBy: { updatedAt: "desc" },
       take: 20000,
     });
     return NextResponse.json(
-      { plates: rows.map((r) => ({ n: r.vehicleNumber, d: r.displayNumber, c: r.customerName })) },
+      { plates: rows.map((r) => ({ n: r.vehicleNumber, d: r.displayNumber, c: r.customerName, p: r.phone, t: r.vehicleType })) },
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {

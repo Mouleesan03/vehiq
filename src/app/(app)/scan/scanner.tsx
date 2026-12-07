@@ -14,6 +14,7 @@ import { Plate } from "@/components/vehicle/plate";
 import { getOcrWorker, guessPlate, ocr, preprocess, type Variant } from "@/lib/plate-ocr";
 import { confidentMatch, rankPlates, suggestions, type PlateEntry } from "@/lib/plate-match";
 import { cn, haptic } from "@/lib/utils";
+import { useVehicleIndex } from "@/lib/vehicle-index";
 import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, vehicleNumberFromQr } from "@/lib/vehicle";
 
 type Cam = "starting" | "ready" | "denied" | "unavailable" | "error";
@@ -79,30 +80,16 @@ function ScannerInner() {
   const [live, setLive] = useState("");
   const [slow, setSlow] = useState(false);
   const [ocrReady, setOcrReady] = useState(false);
-  const [index, setIndex] = useState<PlateEntry[] | null>(null);
-  const indexRef = useRef<PlateEntry[] | null>(null);
+  // Saved vehicles, kept on the phone (instant; refreshed in the background).
+  const index = useVehicleIndex();
+  const indexRef = useRef<PlateEntry[] | null>(index);
+  indexRef.current = index;
   const [aiOn, setAiOn] = useState(false);
   const aiCalls = useRef(0);
 
-  // ── Saved plates (for matching what the camera reads) ─────────────
+  // ── AI availability and on-device OCR warm-up ─────────────────────
   useEffect(() => {
     let cancelled = false;
-    fetch("/api/plates", { cache: "no-store" })
-      .then(async (r) => {
-        if (r.status === 401) {
-          window.location.href = "/login?next=/scan";
-          return;
-        }
-        if (!r.ok) throw new Error();
-        const { plates } = (await r.json()) as { plates: PlateEntry[] };
-        if (!cancelled) {
-          indexRef.current = plates;
-          setIndex(plates);
-        }
-      })
-      .catch(() => {
-        /* offline: plate reads fall back to a server look-up */
-      });
     fetch("/api/plate-ai", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { enabled: false }))
       .then((j: { enabled?: boolean }) => !cancelled && setAiOn(!!j.enabled))

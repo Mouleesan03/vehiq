@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { History, Plus, ScanLine, Search, SearchX, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { VehicleCard, VehicleCardSkeleton } from "@/components/vehicle/vehicle-card";
 import { clearRecent, useRecent } from "@/lib/recent";
+import { searchIndex, useVehicleIndex } from "@/lib/vehicle-index";
 import { cn } from "@/lib/utils";
 import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, type VehicleDTO } from "@/lib/vehicle";
 
@@ -16,9 +17,11 @@ type Status = "idle" | "loading" | "done" | "error";
 
 export function SearchView() {
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<VehicleDTO[]>([]);
-  const [status, setStatus] = useState<Status>("idle");
+  const [remote, setRemote] = useState<VehicleDTO[]>([]);
+  const [remoteStatus, setStatus] = useState<Status>("idle");
   const recent = useRecent();
+  const index = useVehicleIndex();
+  const local = useMemo(() => (index ? searchIndex(index, q) : null), [index, q]);
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Restore the last query when coming back from a vehicle page.
@@ -34,9 +37,9 @@ export function SearchView() {
       sessionStorage.setItem(SS_KEY, q);
     } catch {}
     const term = q.trim();
-    if (!term) {
+    if (!term || index) {
       setStatus("idle");
-      setResults([]);
+      setRemote([]);
       return;
     }
     setStatus((s) => (s === "done" ? s : "loading"));
@@ -50,17 +53,20 @@ export function SearchView() {
         }
         if (!res.ok) throw new Error();
         const data = (await res.json()) as { results: VehicleDTO[] };
-        setResults(data.results);
+        setRemote(data.results);
         setStatus("done");
       } catch (e) {
         if ((e as Error).name !== "AbortError") setStatus("error");
       }
-    }, 180);
+    }, 120);
     return () => {
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [q]);
+  }, [q, index]);
+
+  const results = local ?? remote;
+  const status: Status = local ? "done" : remoteStatus;
 
   const term = q.trim();
   const normalized = normalizeVehicleNumber(term);
@@ -81,7 +87,7 @@ export function SearchView() {
           autoCorrect="off"
           autoComplete="off"
           spellCheck={false}
-          placeholder="Vehicle number or phone"
+          placeholder="Number, name or phone"
           aria-label="Search vehicles"
           className="h-16 w-full rounded-[22px] border border-border bg-surface pr-14 pl-12 text-[18px] font-medium shadow-soft outline-none transition-[border-color,box-shadow] duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
         />
@@ -134,12 +140,12 @@ function ResultList({ items }: { items: VehicleDTO[] }) {
   return (
     <ul className="space-y-2.5">
       <AnimatePresence initial={false}>
-        {items.map((v, i) => (
+        {items.map((v) => (
           <motion.li
             key={v.vehicleNumber}
             layout="position"
             initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0, transition: { delay: Math.min(i, 6) * 0.025, duration: 0.18 } }}
+            animate={{ opacity: 1, y: 0, transition: { duration: 0.12 } }}
             exit={{ opacity: 0, transition: { duration: 0.1 } }}
           >
             <VehicleCard v={v} />
