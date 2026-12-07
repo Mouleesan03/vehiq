@@ -626,7 +626,12 @@ function ScannerInner() {
                 {capturing ? <Loader2 className="size-6 animate-spin" /> : <Camera className="size-6" />}
               </span>
             </button>
-            <span className="flex size-12 items-center justify-center text-[10px] leading-tight text-white/60">
+            <span className="flex size-12 flex-col items-center justify-center gap-1 text-[10px] leading-tight text-white/60">
+              {aiOn && (
+                <span className="flex items-center gap-1 rounded-full bg-emerald-500/20 px-1.5 py-0.5 font-semibold text-emerald-300">
+                  <span className="size-1.5 rounded-full bg-emerald-400" /> AI
+                </span>
+              )}
               {index ? `${index.length} saved` : ""}
             </span>
           </div>
