@@ -27,7 +27,8 @@ export function generateMetadata(): Metadata {
       ],
       apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
     },
-    other: { "mobile-web-app-capable": "yes" },
+    // Next 15 only emits "mobile-web-app-capable"; iOS needs the apple- one to open full-screen.
+    other: { "apple-mobile-web-app-capable": "yes" },
   };
 }
 
