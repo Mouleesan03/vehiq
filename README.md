@@ -46,6 +46,8 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 | `DEFAULT_VEHICLE_TYPE` | no | `BIKE` | One of `BIKE`, `THREE_WHEELER`, `CAR`, `VAN`, `LORRY`, `OTHER`. |
 | `ENABLED_VEHICLE_TYPES` | no | `BIKE,THREE_WHEELER` | Types this shop handles. With one type (the default) the form has only 3 fields and labels say e.g. "Bike number". |
 | `AUTO_LOCK_MINUTES` | no | `30` | Lock the app after this many minutes without use; the PIN is asked again. `0` turns it off. |
+| `ICON_STYLE` | no | `gear` | App icon: `gear` (a gear with a letter, default) or `vehiq` (the V with scanner corners). |
+| `ICON_TEXT` | no | `V` | 1–2 characters inside the gear. Default: first letter of `APP_NAME`. |
 | `ACCENT_COLOR` | no | `#5B5EF4` | Hex colour. Used across the UI and baked into the app icons at build time. |
 
 > **`.env` files and the `$` sign.** Next.js expands `$VAR` inside `.env` files, and bcrypt hashes are full of `$`. In `.env` / `.env.local` write each `$` as `\$`. In the Vercel dashboard paste the hash as it is. `npm run hash-pin` prints both forms.

@@ -1,14 +1,24 @@
 /**
- * Generates PWA icons from the accent colour (ACCENT_COLOR env, hex).
+ * Generates the PWA icons, favicon and in-app logo.
  * Runs automatically before `next build`; run by hand with `npm run icons`.
+ *
+ * Env:
+ *   ICON_STYLE  "gear" (default): a gear with the app's initial
+ *               "vehiq": the Vehiq "V" with scanner corners
+ *   ICON_TEXT   1–2 characters inside the gear (default: first letter of APP_NAME → "V")
+ *   ACCENT_COLOR hex colour used for the artwork
  */
 import { loadEnvConfig } from "@next/env";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
+import opentype from "opentype.js";
 import sharp from "sharp";
 
 loadEnvConfig(process.cwd());
+const require = createRequire(import.meta.url);
 
+// ── Colours ──────────────────────────────────────────────────────────
 const DEFAULT = "#5B5EF4";
 const raw = (process.env.ACCENT_COLOR ?? "").trim();
 const accent = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : DEFAULT;
@@ -23,53 +33,118 @@ function mix(a: string, b: string, t: number) {
 }
 const c1 = hex6(accent);
 const c2 = mix(accent, "#22d3ee", 0.45);
+const navyTop = mix(c1, "#0b0d18", 0.78);
+
+// ── Style + text ─────────────────────────────────────────────────────
+const style = (process.env.ICON_STYLE ?? "gear").trim().toLowerCase() === "vehiq" ? "vehiq" : "gear";
+const appInitial = (process.env.APP_NAME ?? "Vehiq").trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "V";
+const iconText = ((process.env.ICON_TEXT ?? "").trim() || appInitial).toUpperCase().slice(0, 2);
+
+/** Text → SVG path (Inter ExtraBold), centred on (cx, cy) with the given cap height. */
+function letterPath(text: string, cx: number, cy: number, capHeight: number): string {
+  const file = require.resolve("@fontsource/inter/files/inter-latin-800-normal.woff");
+  const buf = readFileSync(file);
+  const font = opentype.parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
+  const probe = font.getPath(text, 0, 0, 100).getBoundingBox();
+  const size = (capHeight / (probe.y2 - probe.y1)) * 100;
+  const bb = font.getPath(text, 0, 0, size).getBoundingBox();
+  const x = cx - (bb.x1 + bb.x2) / 2;
+  const y = cy - (bb.y1 + bb.y2) / 2;
+  return font.getPath(text, x, y, size).toPathData(2);
+}
 
 /**
- * App icon (512 units): deep navy, soft accent glow, gradient "V",
- * and scanner corner brackets. `scale` shrinks the artwork for maskable icons
- * (Android crops to a circle/squircle, so everything must sit in the centre 80%).
+ * Gear silhouette as ONE smooth path (so gradients flow across it without seams):
+ * radius follows a soft square wave around the circle — 8 rounded teeth.
  */
+function gearPath(): string {
+  const N = 8; // teeth
+  const body = 166; // root radius
+  const tooth = 46; // tooth height
+  const sharpness = 7; // higher = squarer teeth
+  const width = -0.22; // < 0 = wider teeth, narrower gaps
+  const pts: string[] = [];
+  const steps = 720;
+  for (let k = 0; k < steps; k++) {
+    const t = (k / steps) * Math.PI * 2;
+    const wave = 1 / (1 + Math.exp(-sharpness * (Math.cos(N * t) - width)));
+    const r = body + tooth * wave;
+    const x = 256 + r * Math.sin(t);
+    const y = 256 - r * Math.cos(t);
+    pts.push(`${x.toFixed(2)} ${y.toFixed(2)}`);
+  }
+  return `M${pts.join("L")}Z`;
+}
+
+function gear(fill: string): string {
+  return `<path d="${gearPath()}" fill="${fill}"/>`;
+}
+
+// ── Artwork (512-unit canvas) ────────────────────────────────────────
+function background(rounded: boolean) {
+  const rx = rounded ? 112 : 0;
+  return `<rect width="512" height="512" rx="${rx}" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="${rx}" fill="url(#glow)"/>`;
+}
+
+const defs = `<defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${navyTop}"/><stop offset="1" stop-color="#06070b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.55" r="0.5">
+      <stop offset="0" stop-color="${c1}" stop-opacity="0.5"/><stop offset="1" stop-color="${c1}" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${mix(c1, "#ffffff", 0.7)}"/>
+    </linearGradient>
+    <linearGradient id="ink" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${mix(c1, "#0b0d18", 0.45)}"/>
+    </linearGradient>
+    <linearGradient id="acc" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="${c2}"/><stop offset="1" stop-color="${c1}"/>
+    </linearGradient>
+    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="${mix(c1, "#ffffff", 0.55)}"/>
+    </linearGradient>
+  </defs>`;
+
+function gearMark() {
+  const cap = iconText.length > 1 ? 120 : 150;
+  return `${gear("url(#metal)")}
+    <path d="${letterPath(iconText, 256, 256, cap)}" fill="url(#ink)"/>`;
+}
+
+function vehiqMark() {
+  const i = 118;
+  const L = 62;
+  const e = 512 - i;
+  return `<g fill="none" stroke="url(#acc)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M${i} ${i + L}V${i}H${i + L}"/><path d="M${e - L} ${i}H${e}V${i + L}"/>
+      <path d="M${i} ${e - L}V${e}H${i + L}"/><path d="M${e - L} ${e}H${e}V${e - L}"/>
+    </g>
+    <path d="M168 170h58l30 104 30-104h58l-58 172h-60z" fill="url(#v)"/>`;
+}
+
+/** `scale` < 1 keeps the mark inside Android's maskable safe zone. */
 function appIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }) {
   const off = (512 * (1 - scale)) / 2;
-  const light = mix(c1, "#ffffff", 0.55);
-  const i = 118; // bracket inset
-  const L = 62; // bracket arm length
-  const e = 512 - i;
+  const mark = style === "gear" ? gearMark() : vehiqMark();
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${mix(c1, "#0b0d18", 0.78)}"/>
-      <stop offset="1" stop-color="#06070b"/>
-    </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.56" r="0.5">
-      <stop offset="0" stop-color="${c1}" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="${c1}" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="v" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#ffffff"/>
-      <stop offset="1" stop-color="${light}"/>
-    </linearGradient>
-    <linearGradient id="br" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="${c2}"/>
-      <stop offset="1" stop-color="${c1}"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="url(#bg)"/>
-  <rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="url(#glow)"/>
-  <g transform="translate(${off} ${off}) scale(${scale})">
-    <g fill="none" stroke="url(#br)" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M${i} ${i + L}V${i}H${i + L}"/>
-      <path d="M${e - L} ${i}H${e}V${i + L}"/>
-      <path d="M${i} ${e - L}V${e}H${i + L}"/>
-      <path d="M${e - L} ${e}H${e}V${e - L}"/>
-    </g>
-    <path d="M168 170h58l30 104 30-104h58l-58 172h-60z" fill="url(#v)"/>
-  </g>
+  ${defs}
+  ${background(rounded)}
+  <g transform="translate(${off} ${off}) scale(${scale})">${mark}</g>
 </svg>`;
 }
 
-/** Favicon (tiny sizes): bold white V on the accent gradient, no fine detail. */
+/** Favicon (16–48 px): no background detail, just the bold shape. */
 function faviconSvg() {
+  if (style === "gear") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  ${defs}
+  ${gear("url(#acc)")}
+  <path d="${letterPath(iconText, 256, 256, iconText.length > 1 ? 130 : 165)}" fill="#ffffff"/>
+</svg>`;
+  }
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/>
@@ -79,6 +154,7 @@ function faviconSvg() {
 </svg>`;
 }
 
+// ── Output ───────────────────────────────────────────────────────────
 async function png(file: string, size: number, svgText: string) {
   await sharp(Buffer.from(svgText), { density: 600 }).resize(size, size).png().toFile(file);
 }
@@ -98,8 +174,6 @@ function ico(images: { size: number; data: Buffer }[]): Buffer {
     const e = Buffer.alloc(16);
     e.writeUInt8(size >= 256 ? 0 : size, 0);
     e.writeUInt8(size >= 256 ? 0 : size, 1);
-    e.writeUInt8(0, 2);
-    e.writeUInt8(0, 3);
     e.writeUInt16LE(1, 4);
     e.writeUInt16LE(32, 6);
     e.writeUInt32LE(data.length, 8);
@@ -117,7 +191,7 @@ async function main() {
 
   const app = appIconSvg({ rounded: true });
   const square = appIconSvg({ rounded: false });
-  const maskable = appIconSvg({ rounded: false, scale: 0.8 });
+  const maskable = appIconSvg({ rounded: false, scale: 0.78 });
   const fav = faviconSvg();
 
   await png(path.join(dir, "icon-192.png"), 192, app);
@@ -128,11 +202,13 @@ async function main() {
   await png(path.join(pub, "apple-touch-icon.png"), 180, square);
   await png(path.join(dir, "favicon-32.png"), 32, fav);
   writeFileSync(path.join(dir, "icon.svg"), fav);
+  // In-app logo (login, header, install banner) uses the exact same artwork.
+  writeFileSync(path.join(dir, "logo.svg"), app);
   writeFileSync(
     path.join(pub, "favicon.ico"),
     ico(await Promise.all([16, 32, 48].map(async (size) => ({ size, data: await pngBuffer(size, fav) })))),
   );
-  console.log(`icons generated (accent ${c1})`);
+  console.log(`icons generated (${style}${style === "gear" ? ` "${iconText}"` : ""}, accent ${c1})`);
 }
 
 main().catch((e) => {
