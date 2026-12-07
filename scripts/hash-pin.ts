@@ -27,15 +27,15 @@ function ask(question: string): Promise<string> {
 async function main() {
   let pin = process.argv[2];
   if (!pin) {
-    pin = await ask("PIN / password: ");
+    pin = await ask("PIN (4–12 digits): ");
     const again = await ask("Repeat: ");
     if (pin !== again) {
       console.error("\nThey don't match. Nothing generated.");
       process.exit(1);
     }
   }
-  if (pin.length < 4) {
-    console.error("Use at least 4 characters.");
+  if (!/^\d{4,12}$/.test(pin)) {
+    console.error("The PIN must be 4–12 digits (the login screen is a number pad).");
     process.exit(1);
   }
   const hash = await bcrypt.hash(pin, 12);

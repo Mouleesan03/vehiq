@@ -5,10 +5,11 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import {
+  ACTIVE_COOKIE,
   SESSION_COOKIE,
-  SESSION_MAX_AGE,
   createSessionToken,
   safeNext,
+  sessionCookies,
   sessionConfigured,
 } from "@/lib/session";
 
@@ -48,7 +49,7 @@ async function attemptLogin(formData: FormData): Promise<LoginState> {
   if (!hash || !sessionConfigured()) {
     return { error: "App is not set up yet: ADMIN_PIN_HASH / SESSION_SECRET missing." };
   }
-  if (!pin) return { error: "Enter your PIN." };
+  if (!/^\d{4,12}$/.test(pin)) return { error: "Enter your PIN." };
 
   const key = await clientKey();
   const now = new Date();
@@ -77,17 +78,14 @@ async function attemptLogin(formData: FormData): Promise<LoginState> {
   if (attempt) await db.loginAttempt.delete({ where: { key } }).catch(() => {});
 
   const token = await createSessionToken();
-  (await cookies()).set(SESSION_COOKIE, token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: SESSION_MAX_AGE,
-  });
+  const jar = await cookies();
+  for (const c of sessionCookies(token)) jar.set(c);
   redirect(next);
 }
 
 export async function logout() {
-  (await cookies()).delete(SESSION_COOKIE);
+  const jar = await cookies();
+  jar.delete(SESSION_COOKIE);
+  jar.delete(ACTIVE_COOKIE);
   redirect("/login");
 }

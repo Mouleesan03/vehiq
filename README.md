@@ -11,7 +11,7 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 ## Stack
 
 - Next.js 15 (App Router, TypeScript, Server Actions) on Vercel
-- Prisma + PostgreSQL (Neon)
+- Prisma + PostgreSQL (Supabase)
 - Tailwind CSS v4, shadcn-style components (vaul bottom sheets, sonner toasts), lucide-react, framer-motion
 - PWA with `@serwist/next` (manifest, service worker, offline fallback)
 - zod validation, bcrypt PIN, HMAC-signed session cookie (Web Crypto)
@@ -22,7 +22,7 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 
 | Route | What it does |
 |---|---|
-| `/login` | Logo, shop name, PIN field. 5 wrong tries → 5-minute lockout (per IP). |
+| `/login` | Dial-pad PIN screen. 5 wrong tries → 5-minute lockout (per IP). Shows "Locked after 30 min without use" after an auto-lock. |
 | `/` Search | Auto-focused search by partial plate, phone or name. "Recently viewed" when empty. |
 | `/v/[number]` | Plate badge, customer, **Call** / **WhatsApp**, QR code, Print sticker, Edit, Delete (bottom-sheet confirm). |
 | `/v/[number]/edit` | Edit form. Changing the number is allowed (duplicates are rejected). |
@@ -37,13 +37,15 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 
 | Variable | Required | Example | Notes |
 |---|---|---|---|
-| `DATABASE_URL` | yes | `postgresql://…neon.tech/neondb?sslmode=require` | Neon connection string. |
-| `ADMIN_PIN_HASH` | yes | `$2b$12$…` | bcrypt hash of the owner's PIN/password. Generate with `npm run hash-pin`. |
+| `DATABASE_URL` | yes | `postgresql://postgres.REF:PW@aws-0-REGION.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1` | Supabase **Transaction pooler** (port 6543), used by the app. Keep the `?pgbouncer=true&connection_limit=1`. |
+| `DIRECT_URL` | yes | `postgresql://postgres.REF:PW@aws-0-REGION.pooler.supabase.com:5432/postgres` | Supabase **Session pooler** (port 5432), used only for migrations. |
+| `ADMIN_PIN_HASH` | yes | `$2b$12$…` | bcrypt hash of the owner's PIN (4–12 digits). Generate with `npm run hash-pin`. |
 | `SESSION_SECRET` | yes | 43 random chars | At least 32 characters. `npm run hash-pin` prints a fresh one. Changing it signs everyone out. |
 | `APP_NAME` | no | `Vehiq` | Product name on login, splash, install prompt and PWA manifest. |
 | `SHOP_NAME` | no | `Mani Garage` | Header, QR stickers, page footers. |
 | `DEFAULT_VEHICLE_TYPE` | no | `BIKE` | One of `BIKE`, `THREE_WHEELER`, `CAR`, `VAN`, `LORRY`, `OTHER`. |
 | `ENABLED_VEHICLE_TYPES` | no | `BIKE,THREE_WHEELER` | Types this shop handles. With one type (the default) the form has only 3 fields and labels say e.g. "Bike number". |
+| `AUTO_LOCK_MINUTES` | no | `30` | Lock the app after this many minutes without use; the PIN is asked again. `0` turns it off. |
 | `ACCENT_COLOR` | no | `#5B5EF4` | Hex colour. Used across the UI and baked into the app icons at build time. |
 
 > **`.env` files and the `$` sign.** Next.js expands `$VAR` inside `.env` files, and bcrypt hashes are full of `$`. In `.env` / `.env.local` write each `$` as `\$`. In the Vercel dashboard paste the hash as it is. `npm run hash-pin` prints both forms.
@@ -52,7 +54,7 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 
 ## Local setup
 
-Requirements: Node 20+ and a Postgres database (a free Neon branch, or a local one).
+Requirements: Node 20+ and a Postgres database (a free Supabase project, or a local one).
 
 ```bash
 npm install
@@ -66,7 +68,7 @@ cp .env.example .env
 npm run hash-pin
 ```
 
-Paste the printed `ADMIN_PIN_HASH` (escaped form) and `SESSION_SECRET` into `.env`, set `DATABASE_URL`, then:
+Paste the printed `ADMIN_PIN_HASH` (escaped form) and `SESSION_SECRET` into `.env`, set `DATABASE_URL` and `DIRECT_URL`, then:
 
 ```bash
 npm run db:migrate
@@ -82,7 +84,7 @@ npm run dev
 
 Open http://localhost:3000 and sign in with your PIN. The seed adds 10 sample bikes (`WP BAB-1234`, …).
 
-**No Postgres at hand?** `npx prisma dev -d` starts a local Prisma Postgres and prints a URL. Add `&pgbouncer=true&connection_limit=1` to that URL in `.env`.
+**No Postgres at hand?** `npx prisma dev -d` starts a local Prisma Postgres and prints a URL. Use it as `DIRECT_URL`, and the same URL plus `&pgbouncer=true&connection_limit=1` as `DATABASE_URL`.
 
 **Testing on a real phone.** The camera only works over HTTPS (or on `localhost`). Deploy a preview to Vercel, or tunnel your dev server (for example `npx localtunnel --port 3000`). The service worker is disabled in `npm run dev`; use `npm run build && npm start` to test offline mode and install prompts.
 
@@ -102,23 +104,51 @@ Open http://localhost:3000 and sign in with your PIN. The seed adds 10 sample bi
 
 ---
 
-## Deploying a new shop on Vercel
+## Deploying a new shop: Supabase + Vercel
 
-Each shop gets its own Vercel project and its own Neon database. Same Git repository.
+Each shop gets its own Supabase project (database) and its own Vercel project (hosting). Same Git repository.
 
-1. **Database.** In Neon, create a project (region close to the shop, e.g. Singapore for Sri Lanka). Copy the connection string.
-2. **PIN.** On your computer run `npm run hash-pin` and enter the owner's PIN. Keep the output.
-3. **Vercel project.** Vercel → Add New → Project → import this repository. Give it the shop's name (e.g. `vehiq-mani-garage`).
-4. **Environment variables** (Settings → Environment Variables, Production):
-   - `DATABASE_URL` = Neon string
-   - `ADMIN_PIN_HASH` = hash from step 2 (paste as-is, no backslashes)
-   - `SESSION_SECRET` = secret from step 2
-   - `SHOP_NAME`, `DEFAULT_VEHICLE_TYPE`, optionally `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `APP_NAME`
-5. **Build command.** Settings → Build & Development → Build Command: `npm run vercel-build`. It runs `prisma generate`, `prisma migrate deploy` (creates the tables), then the build.
-6. **Deploy.** Optionally add a custom domain (e.g. `mani.vehiq.lk`). The QR stickers encode the domain the page was opened on, so pick the final domain **before** printing stickers.
+### 1. Database on Supabase
+
+1. Go to supabase.com → **New project**. Name it after the shop (e.g. `vehiq-mani-garage`), set a strong **database password** (save it), region **Southeast Asia (Singapore)** for Sri Lanka. Free plan is enough.
+2. When it is ready, click **Connect** (top bar) → **ORMs** tab → **Prisma**. It shows two lines:
+   - `DATABASE_URL` → the **Transaction pooler** (port **6543**). Make sure it ends with `?pgbouncer=true&connection_limit=1`.
+   - `DIRECT_URL` → the **Session pooler** (port **5432**).
+   Replace `[YOUR-PASSWORD]` with the database password in both. If the password has symbols like `@ # / ?`, URL-encode them (e.g. `@` → `%40`).
+3. You don't need to create tables by hand — the first Vercel build runs the migrations.
+
+> Use the **pooler** URLs (`…pooler.supabase.com`), not `db.xxxx.supabase.co`: the direct host is IPv6-only and Vercel builds can't reach it.
+>
+> Free Supabase projects pause after 7 days without any traffic. A shop that opens the app daily never hits this; if it happens, open the project in Supabase and click **Restore**.
+
+### 2. PIN
+
+On your computer run `npm run hash-pin`, enter the owner's PIN (4–12 digits) and keep the output.
+
+### 3. Hosting on Vercel
+
+1. vercel.com → **Add New → Project** → import the GitHub repository. Name it after the shop.
+2. Framework preset: **Next.js** (auto-detected). Leave Build Command as default — Vercel runs the `vercel-build` script from `package.json`, which does `prisma generate` → `prisma migrate deploy` (creates/updates tables) → `next build`.
+3. **Environment Variables** (before the first deploy):
+
+   | Name | Value |
+   |---|---|
+   | `DATABASE_URL` | Supabase Transaction pooler URL (6543, with `?pgbouncer=true&connection_limit=1`) |
+   | `DIRECT_URL` | Supabase Session pooler URL (5432) |
+   | `ADMIN_PIN_HASH` | from `npm run hash-pin` (paste as-is, no backslashes) |
+   | `SESSION_SECRET` | from `npm run hash-pin` |
+   | `SHOP_NAME` | e.g. `Mani Garage` |
+   | `DEFAULT_VEHICLE_TYPE` | e.g. `BIKE` |
+   | optional | `APP_NAME`, `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `AUTO_LOCK_MINUTES` |
+
+4. **Deploy.** When it finishes, open the URL and sign in with the PIN.
+5. *(Optional)* Load the 10 sample bikes into Supabase from your computer: put the two Supabase URLs in `.env` and run `npm run db:seed`.
+6. *(Optional)* Settings → Domains → add a custom domain (e.g. `mani.vehiq.lk`). The QR stickers encode the domain the page was opened on, so pick the final domain **before** printing stickers.
 7. **Install on the owner's phone.**
    - Android (Chrome): open the site, sign in, tap **Install** on the Vehiq banner.
    - iPhone (Safari): open the site, tap **Share → Add to Home Screen** (a one-time hint explains this).
+
+Every `git push` to `main` redeploys automatically and applies any new migrations.
 
 Example for a car garage:
 
@@ -137,7 +167,7 @@ To change the owner's PIN: run `npm run hash-pin`, replace `ADMIN_PIN_HASH` in V
 
 ## How it works
 
-**Auth.** No user table. `middleware.ts` checks a signed, httpOnly, `Secure`, `SameSite=Lax` cookie (90 days) on every page and API route except `/login`, the offline page and PWA assets. API routes answer `401` instead of redirecting. Failed logins are counted per IP in the `LoginAttempt` table, so the lockout works across serverless instances. Log out (⋯ menu) also clears the customer data cached on the phone.
+**Auth.** No user table. `middleware.ts` checks a signed, httpOnly, `Secure`, `SameSite=Lax` cookie on every page and API route except `/login`, the offline page and PWA assets. The session lasts up to 90 days but **auto-locks after `AUTO_LOCK_MINUTES` (default 30) without use**: each request while active pushes the timer back, a light heartbeat keeps it alive while the owner taps around, and an inline check locks even pages the service worker shows from its offline cache. Customer details on the offline page are hidden once locked. API routes answer `401` instead of redirecting. Failed logins are counted per IP in the `LoginAttempt` table, so the lockout works across serverless instances. Log out (⋯ menu) also clears the customer data cached on the phone.
 
 **Data.** `Vehicle.vehicleNumber` is the primary key, normalised (uppercase, no spaces/dashes: `WPBAB1234`); `displayNumber` keeps what the owner typed. Phones are validated as Sri Lankan mobiles (`07XXXXXXXX`, `+947XXXXXXXX`, with or without spaces) and stored as `+947XXXXXXXX`.
 

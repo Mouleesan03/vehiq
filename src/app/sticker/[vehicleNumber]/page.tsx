@@ -4,6 +4,8 @@ import { config } from "@/lib/config";
 import { vehicleQrSvg } from "@/lib/qr";
 import { getVehicle } from "@/lib/vehicles";
 import { StickerActions } from "./sticker-actions";
+import { autoLockScript } from "@/lib/auto-lock-script";
+import { autoLockMs } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Sticker" };
 
@@ -21,6 +23,7 @@ export default async function StickerPage({ params }: { params: Promise<{ vehicl
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col px-4 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))] print:block print:min-h-0 print:p-0">
+      <script dangerouslySetInnerHTML={{ __html: autoLockScript(autoLockMs()) }} />
       <style>{`
         @page { size: 62mm 40mm; margin: 0; }
         @media print {

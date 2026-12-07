@@ -2,9 +2,20 @@
 // Token = base64url(JSON payload) + "." + base64url(HMAC-SHA256(payload, SESSION_SECRET))
 
 export const SESSION_COOKIE = "vehiq_session";
-export const SESSION_MAX_AGE = 60 * 60 * 24 * 90; // 90 days
+/** Readable by the page (not httpOnly): server time (ms) of the last activity. Used to lock cached pages. */
+export const ACTIVE_COOKIE = "vehiq_active";
+export const SESSION_MAX_AGE = 60 * 60 * 24 * 90; // 90 days absolute
+/** Re-sign the session at most this often while the owner is active. */
+export const REFRESH_AFTER_MS = 60 * 1000;
 
-type Payload = { sub: "owner"; iat: number; exp: number };
+/** Idle time before the app locks (AUTO_LOCK_MINUTES, default 30; 0 = never). */
+export function autoLockMs(): number {
+  const raw = process.env.AUTO_LOCK_MINUTES;
+  const m = raw === undefined || raw.trim() === "" ? 30 : Number(raw);
+  return Number.isFinite(m) && m > 0 ? Math.round(m * 60 * 1000) : 0;
+}
+
+type Payload = { sub: "owner"; iat: number; exp: number; seen: number };
 
 const enc = new TextEncoder();
 
@@ -43,29 +54,63 @@ export function sessionConfigured(): boolean {
   return hmacKey() !== null;
 }
 
-export async function createSessionToken(): Promise<string> {
+export async function createSessionToken(opts: { iat?: number } = {}): Promise<string> {
   const key = hmacKey();
   if (!key) throw new Error("SESSION_SECRET is missing or shorter than 32 characters");
   const now = Math.floor(Date.now() / 1000);
-  const payload: Payload = { sub: "owner", iat: now, exp: now + SESSION_MAX_AGE };
+  const iat = opts.iat ?? now;
+  const payload: Payload = { sub: "owner", iat, exp: iat + SESSION_MAX_AGE, seen: Date.now() };
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const sig = new Uint8Array(await crypto.subtle.sign("HMAC", await key, enc.encode(body)));
   return `${body}.${b64url(sig)}`;
 }
 
-export async function verifySessionToken(token: string | undefined): Promise<boolean> {
+export type SessionStatus =
+  | { ok: true; iat: number; seen: number }
+  | { ok: false; reason: "none" | "idle" };
+
+export async function readSession(token: string | undefined): Promise<SessionStatus> {
   const key = hmacKey();
-  if (!token || !key) return false;
+  if (!token || !key) return { ok: false, reason: "none" };
   const [body, sig] = token.split(".");
-  if (!body || !sig) return false;
+  if (!body || !sig) return { ok: false, reason: "none" };
   try {
-    const ok = await crypto.subtle.verify("HMAC", await key, fromB64url(sig), enc.encode(body));
-    if (!ok) return false;
+    const valid = await crypto.subtle.verify("HMAC", await key, fromB64url(sig), enc.encode(body));
+    if (!valid) return { ok: false, reason: "none" };
     const p = JSON.parse(new TextDecoder().decode(fromB64url(body))) as Payload;
-    return p.sub === "owner" && typeof p.exp === "number" && p.exp > Date.now() / 1000;
+    if (p.sub !== "owner" || typeof p.exp !== "number" || p.exp <= Date.now() / 1000) {
+      return { ok: false, reason: "none" };
+    }
+    if (typeof p.seen !== "number") return { ok: false, reason: "idle" };
+    const idle = autoLockMs();
+    if (idle && Date.now() - p.seen > idle) return { ok: false, reason: "idle" };
+    return { ok: true, iat: p.iat, seen: p.seen };
   } catch {
-    return false;
+    return { ok: false, reason: "none" };
   }
+}
+
+export async function verifySessionToken(token: string | undefined): Promise<boolean> {
+  return (await readSession(token)).ok;
+}
+
+type CookieSpec = {
+  name: string;
+  value: string;
+  httpOnly: boolean;
+  secure: boolean;
+  sameSite: "lax";
+  path: string;
+  maxAge: number;
+};
+
+/** Both cookies for a freshly signed token (session + readable activity stamp). */
+export function sessionCookies(token: string): CookieSpec[] {
+  const base = { secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: SESSION_MAX_AGE };
+  return [
+    { name: SESSION_COOKIE, value: token, httpOnly: true, ...base },
+    { name: ACTIVE_COOKIE, value: String(Date.now()), httpOnly: false, ...base },
+  ];
 }
 
 /** Only allow same-site relative redirects. */

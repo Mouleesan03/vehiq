@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { ExpirationPlugin, NetworkFirst, Serwist } from "serwist";
+import { ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,6 +16,11 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
+    // Auto-lock heartbeat: never answer from cache.
+    {
+      matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname === "/api/ping",
+      handler: new NetworkOnly(),
+    },
     // Vehicle pages: always fresh when online, instant from cache when offline / slow.
     {
       matcher: ({ request, sameOrigin, url }) =>

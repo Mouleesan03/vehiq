@@ -3,11 +3,17 @@
 import { RotateCcw, WifiOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { VehicleCard } from "@/components/vehicle/vehicle-card";
+import { useEffect, useState } from "react";
 import { useRecent } from "@/lib/recent";
+import { isLockedNow } from "@/lib/auto-lock-script";
 import { formatPhone } from "@/lib/vehicle";
 
-export function OfflineView({ shopName }: { shopName: string }) {
-  const recent = useRecent();
+export function OfflineView({ shopName, idleMs }: { shopName: string; idleMs: number }) {
+  const all = useRecent();
+  // Customer details stay hidden once the app has auto-locked.
+  const [unlocked, setUnlocked] = useState(false);
+  useEffect(() => setUnlocked(!isLockedNow(idleMs)), [idleMs]);
+  const recent = unlocked ? all : [];
   return (
     <main className="mx-auto min-h-dvh max-w-[480px] px-4 pt-[calc(env(safe-area-inset-top)+2rem)] pb-[max(1.5rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col items-center text-center">
