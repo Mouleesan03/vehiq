@@ -1,5 +1,6 @@
 "use client";
 
+import { stagePin } from "@/lib/offline-pin";
 import { startTransition, useActionState, useCallback, useEffect, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Delete, Loader2, Lock } from "lucide-react";
@@ -52,7 +53,8 @@ export function LoginForm({ next, lockedNotice }: { next: string; lockedNotice?:
       const fd = new FormData();
       fd.set("pin", value);
       fd.set("next", next);
-      startTransition(() => action(fd));
+      // Keep a hash of this PIN aside; it is kept for offline unlock only if the server accepts it.
+      void stagePin(value).finally(() => startTransition(() => action(fd)));
     },
     [action, disabled, next],
   );

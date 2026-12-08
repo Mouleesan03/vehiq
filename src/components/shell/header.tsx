@@ -8,6 +8,7 @@ import { Drawer, DrawerContent, DrawerTitle, DrawerDescription } from "@/compone
 import { logout } from "@/app/login/actions";
 import { clearRecent } from "@/lib/recent";
 import { clearIndex } from "@/lib/vehicle-index";
+import { forgetOfflinePin } from "@/lib/offline-pin";
 import { ThemeSwitch } from "./theme-switch";
 
 export function Header({ appName, shopName }: { appName: string; shopName: string }) {
@@ -49,6 +50,7 @@ export function Header({ appName, shopName }: { appName: string; shopName: strin
                 // Forget customer data cached on this device.
                 clearRecent();
                 clearIndex();
+                forgetOfflinePin();
                 try {
                   sessionStorage.clear();
                   navigator.serviceWorker?.controller?.postMessage({ type: "VEHIQ_CLEAR" });

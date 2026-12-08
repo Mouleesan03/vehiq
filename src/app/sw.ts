@@ -1,6 +1,6 @@
 import { defaultCache } from "@serwist/next/worker";
 import type { PrecacheEntry, SerwistGlobalConfig } from "serwist";
-import { ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from "serwist";
+import { NetworkOnly, Serwist } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -21,25 +21,13 @@ const serwist = new Serwist({
       matcher: ({ sameOrigin, url }) => sameOrigin && url.pathname === "/api/ping",
       handler: new NetworkOnly(),
     },
-    // Vehicle pages: always fresh when online, instant from cache when offline / slow.
+    // Every screen is always loaded live. Without a connection the fallback page below
+    // renders the same screen from the data saved on the phone. (Old cached copies of
+    // pages are never shown: they can be out of date or point to files of an older version.)
     {
       matcher: ({ request, sameOrigin, url }) =>
-        sameOrigin && request.mode === "navigate" && url.pathname.startsWith("/v/"),
-      handler: new NetworkFirst({
-        cacheName: "vehicles",
-        networkTimeoutSeconds: 4,
-        plugins: [new ExpirationPlugin({ maxEntries: 60, maxAgeSeconds: 30 * 24 * 60 * 60 })],
-      }),
-    },
-    // App shell pages (search, scan, add).
-    {
-      matcher: ({ request, sameOrigin, url }) =>
-        sameOrigin && request.mode === "navigate" && !url.pathname.startsWith("/api/") && url.pathname !== "/login",
-      handler: new NetworkFirst({
-        cacheName: "pages",
-        networkTimeoutSeconds: 4,
-        plugins: [new ExpirationPlugin({ maxEntries: 32 })],
-      }),
+        sameOrigin && request.mode === "navigate" && !url.pathname.startsWith("/api/"),
+      handler: new NetworkOnly({ networkTimeoutSeconds: 6 }),
     },
     ...defaultCache,
   ],
@@ -51,6 +39,11 @@ const serwist = new Serwist({
       },
     ],
   },
+});
+
+// Page caches from earlier versions are no longer used.
+self.addEventListener("activate", (event) => {
+  event.waitUntil(Promise.all(["pages", "vehicles"].map((name) => caches.delete(name))));
 });
 
 // Logout asks the worker to forget all cached customer data.

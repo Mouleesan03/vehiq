@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKeyboard } from "@/hooks/use-keyboard";
-import { createVehicle, updateVehicle } from "@/lib/actions";
+import { saveVehicle } from "@/lib/outbox";
 import { addRecent, updateRecent } from "@/lib/recent";
 import { cn, haptic } from "@/lib/utils";
 import { VEHICLE_TYPE_LABEL, type VehicleTypeValue } from "@/lib/vehicle";
@@ -44,8 +44,7 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
     haptic();
     setFormError(undefined);
     start(async () => {
-      const res =
-        mode === "create" ? await createVehicle(values) : await updateVehicle(originalNumber!, values);
+      const res = await saveVehicle(mode, values, originalNumber);
       if (!res.ok) {
         setErrors(res.fieldErrors ?? {});
         setFormError(res.formError);
@@ -56,8 +55,15 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
       }
       if (mode === "edit" && originalNumber) updateRecent(originalNumber, res.vehicle);
       else addRecent(res.vehicle);
+      const url = `/v/${encodeURIComponent(res.vehicle.vehicleNumber)}`;
+      if (res.local) {
+        toast.success("Saved on this phone", { description: "It will sync when the internet is back." });
+        // Full navigation so the offline screen can show it.
+        window.location.replace(url);
+        return;
+      }
       toast.success(mode === "create" ? `${res.vehicle.displayNumber} registered` : "Changes saved");
-      router.replace(`/v/${encodeURIComponent(res.vehicle.vehicleNumber)}`);
+      router.replace(url);
     });
   };
 

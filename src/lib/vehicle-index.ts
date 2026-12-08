@@ -18,6 +18,10 @@ let cache: IndexEntry[] | null | undefined; // undefined = not read yet, null = 
 let lastFetch = 0;
 let inflight: Promise<void> | null = null;
 
+export function readIndex(): IndexEntry[] | null {
+  return read();
+}
+
 function read(): IndexEntry[] | null {
   if (cache !== undefined) return cache;
   try {
@@ -48,7 +52,7 @@ export function refreshIndex(force = false): Promise<void> {
       if (!r.ok) throw new Error();
       const { plates } = (await r.json()) as { plates: IndexEntry[] };
       lastFetch = Date.now();
-      write(plates);
+      write(withPending(plates));
     })
     .catch(() => {
       /* offline: keep what we have */
@@ -57,6 +61,22 @@ export function refreshIndex(force = false): Promise<void> {
       inflight = null;
     });
   return inflight;
+}
+
+/** Changes still waiting in the outbox stay visible after a refresh from the server. */
+function withPending(list: IndexEntry[]): IndexEntry[] {
+  let ops: { kind: string; number: string; original?: string; vehicle?: VehicleDTO }[] = [];
+  try {
+    ops = JSON.parse(localStorage.getItem("vehiq:outbox") || "[]");
+  } catch {}
+  for (const op of ops) {
+    if (op.kind === "delete") list = list.filter((e) => e.n !== op.number);
+    else if (op.vehicle) {
+      const e = toEntry(op.vehicle);
+      list = [e, ...list.filter((x) => x.n !== e.n && x.n !== op.original)];
+    }
+  }
+  return list;
 }
 
 export const toEntry = (v: VehicleDTO): IndexEntry => ({

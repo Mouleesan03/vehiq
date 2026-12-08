@@ -12,7 +12,16 @@ import { normalizeVehicleNumber, type VehicleDTO } from "./vehicle";
 
 export type SaveResult =
   | { ok: true; vehicle: VehicleDTO }
-  | { ok: false; fieldErrors?: FieldErrors; formError?: string; existing?: string };
+  | {
+      ok: false;
+      fieldErrors?: FieldErrors;
+      formError?: string;
+      existing?: string;
+      /** Server or connection problem: worth retrying later. */
+      retry?: boolean;
+      /** The vehicle being edited is gone on the server. */
+      missing?: boolean;
+    };
 
 async function assertOwner() {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
@@ -67,7 +76,7 @@ export async function createVehicle(input: VehicleInput): Promise<SaveResult> {
     const p = parse(input);
     if (p.data && isPrisma(e, "P2002")) return duplicate(p.data.displayNumber, p.data.vehicleNumber);
     console.error("createVehicle", e);
-    return { ok: false, formError: "Couldn't save. Check your connection and try again." };
+    return { ok: false, formError: "Couldn't save. Check your connection and try again.", retry: true };
   }
 }
 
@@ -83,13 +92,13 @@ export async function updateVehicle(originalNumber: string, input: VehicleInput)
   } catch (e) {
     const p = parse(input);
     if (p.data && isPrisma(e, "P2002")) return duplicate(p.data.displayNumber, p.data.vehicleNumber);
-    if (isPrisma(e, "P2025")) return { ok: false, formError: "This vehicle no longer exists." };
+    if (isPrisma(e, "P2025")) return { ok: false, formError: "This vehicle no longer exists.", missing: true };
     console.error("updateVehicle", e);
-    return { ok: false, formError: "Couldn't save. Check your connection and try again." };
+    return { ok: false, formError: "Couldn't save. Check your connection and try again.", retry: true };
   }
 }
 
-export async function deleteVehicle(vehicleNumber: string): Promise<{ ok: boolean; error?: string }> {
+export async function deleteVehicle(vehicleNumber: string): Promise<{ ok: boolean; error?: string; retry?: boolean }> {
   try {
     await assertOwner();
     await db.vehicle.delete({ where: { vehicleNumber: normalizeVehicleNumber(vehicleNumber) } });
@@ -98,6 +107,6 @@ export async function deleteVehicle(vehicleNumber: string): Promise<{ ok: boolea
   } catch (e) {
     if (isPrisma(e, "P2025")) return { ok: true };
     console.error("deleteVehicle", e);
-    return { ok: false, error: "Couldn't delete. Try again." };
+    return { ok: false, error: "Couldn't delete. Try again.", retry: true };
   }
 }

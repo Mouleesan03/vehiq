@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { SKEW_KEY, isLockedNow } from "@/lib/auto-lock-script";
+import { hasStagedPin, markActive, promoteStagedPin } from "@/lib/offline-pin";
 
 const PING_EVERY_MS = 60 * 1000;
 
@@ -27,7 +28,12 @@ export function AutoLock({ idleMs }: { idleMs: number }) {
 
     const onActivity = () => {
       const now = Date.now();
-      if (pinging || now - lastPing < PING_EVERY_MS || !navigator.onLine) return;
+      if (!navigator.onLine) {
+        // Offline: keep the phone's own lock timer moving while the owner works.
+        if (!isLockedNow(idleMs)) markActive();
+        return;
+      }
+      if (pinging || now - lastPing < PING_EVERY_MS) return;
       if (isLockedNow(idleMs)) return lock();
       pinging = true;
       lastPing = now;
@@ -58,6 +64,13 @@ export function AutoLock({ idleMs }: { idleMs: number }) {
     window.addEventListener("focus", check);
     const timer = setInterval(check, 15 * 1000);
     check();
+
+    // Just signed in: once the server confirms the session, keep the PIN hash for offline unlock.
+    if (hasStagedPin() && navigator.onLine) {
+      fetch("/api/ping", { cache: "no-store" })
+        .then((r) => r.ok && promoteStagedPin())
+        .catch(() => {});
+    }
 
     return () => {
       events.forEach((e) => window.removeEventListener(e, onActivity, opts));

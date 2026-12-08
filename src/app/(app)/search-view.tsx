@@ -5,11 +5,21 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { History, Plus, ScanLine, Search, SearchX, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { VehicleCard, VehicleCardSkeleton } from "@/components/vehicle/vehicle-card";
+import {
+  SwipeToDelete,
+  VehicleCard,
+  VehicleCardSkeleton,
+} from "@/components/vehicle/vehicle-card";
 import { clearRecent, useRecent } from "@/lib/recent";
 import { searchIndex, useVehicleIndex } from "@/lib/vehicle-index";
+import { useOutbox } from "@/lib/outbox";
+import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { cn } from "@/lib/utils";
-import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, type VehicleDTO } from "@/lib/vehicle";
+import {
+  normalizeVehicleNumber,
+  VEHICLE_NUMBER_RE,
+  type VehicleDTO,
+} from "@/lib/vehicle";
 
 const SS_KEY = "vehiq:last-query";
 
@@ -21,7 +31,10 @@ export function SearchView() {
   const [remoteStatus, setStatus] = useState<Status>("idle");
   const recent = useRecent();
   const index = useVehicleIndex();
-  const local = useMemo(() => (index ? searchIndex(index, q) : null), [index, q]);
+  const local = useMemo(
+    () => (index ? searchIndex(index, q) : null),
+    [index, q],
+  );
   const inputRef = useRef<HTMLInputElement>(null);
 
   // Restore the last query when coming back from a vehicle page.
@@ -46,7 +59,9 @@ export function SearchView() {
     const ctrl = new AbortController();
     const t = setTimeout(async () => {
       try {
-        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal });
+        const res = await fetch(`/api/search?q=${encodeURIComponent(term)}`, {
+          signal: ctrl.signal,
+        });
         if (res.status === 401) {
           window.location.href = "/login";
           return;
@@ -70,7 +85,10 @@ export function SearchView() {
 
   const term = q.trim();
   const normalized = normalizeVehicleNumber(term);
-  const canRegister = VEHICLE_NUMBER_RE.test(normalized) && /\p{L}/u.test(normalized) && /\d/.test(normalized);
+  const canRegister =
+    VEHICLE_NUMBER_RE.test(normalized) &&
+    /\p{L}/u.test(normalized) &&
+    /\d/.test(normalized);
 
   return (
     <div className="px-4 pt-2">
@@ -115,10 +133,18 @@ export function SearchView() {
             ))}
           </div>
         ) : status === "error" ? (
-          <Empty icon={<SearchX />} title="Couldn't search" text="Check your connection and try again." />
+          <Empty
+            icon={<SearchX />}
+            title="Couldn't search"
+            text="Check your connection and try again."
+          />
         ) : results.length === 0 ? (
           <div>
-            <Empty icon={<SearchX />} title="No match" text={`Nothing found for “${term}”.`} />
+            <Empty
+              icon={<SearchX />}
+              title="No match"
+              text={`Nothing found for “${term}”.`}
+            />
             {canRegister && (
               <Link
                 href={`/add?number=${encodeURIComponent(term)}`}
@@ -137,22 +163,31 @@ export function SearchView() {
 }
 
 function ResultList({ items }: { items: VehicleDTO[] }) {
+  const [target, setTarget] = useState<VehicleDTO | null>(null);
+  const outbox = useOutbox();
+  const pending = useMemo(() => new Set(outbox.map((o) => o.number)), [outbox]);
   return (
-    <ul className="space-y-2.5">
-      <AnimatePresence initial={false}>
-        {items.map((v) => (
-          <motion.li
-            key={v.vehicleNumber}
-            layout="position"
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0, transition: { duration: 0.12 } }}
-            exit={{ opacity: 0, transition: { duration: 0.1 } }}
-          >
-            <VehicleCard v={v} />
-          </motion.li>
-        ))}
-      </AnimatePresence>
-    </ul>
+    <>
+      <DeleteSheet target={target} onClose={() => setTarget(null)} />
+      <ul className="space-y-2.5">
+        <AnimatePresence initial={false}>
+          {items.map((v) => (
+            <motion.li
+              key={v.vehicleNumber}
+              layout="position"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.12 } }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
+            >
+              <SwipeToDelete onDelete={() => setTarget(v)}>
+                <VehicleCard v={v} pending={pending.has(v.vehicleNumber)} />
+              </SwipeToDelete>
+            </motion.li>
+          ))}
+        </AnimatePresence>
+      </ul>
+    {items.length > 0 && <p className="mt-3 text-center text-xs text-muted/80">Swipe a card left to delete</p>}
+    </>
   );
 }
 
@@ -168,10 +203,16 @@ function RecentList({ recent }: { recent: VehicleDTO[] }) {
           Type part of a number plate or the customer&apos;s phone number.
         </p>
         <div className="mt-6 grid w-full grid-cols-2 gap-2.5">
-          <Link href="/scan" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
+          <Link
+            href="/scan"
+            className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
+          >
             <ScanLine /> Scan
           </Link>
-          <Link href="/add" className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
+          <Link
+            href="/add"
+            className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}
+          >
             <Plus /> Add
           </Link>
         </div>
@@ -184,7 +225,10 @@ function RecentList({ recent }: { recent: VehicleDTO[] }) {
         <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-muted uppercase">
           <History className="size-4" /> Recently viewed
         </h2>
-        <button onClick={clearRecent} className="pressable -mr-2 h-10 rounded-xl px-2 text-[13px] font-medium text-muted">
+        <button
+          onClick={clearRecent}
+          className="pressable -mr-2 h-10 rounded-xl px-2 text-[13px] font-medium text-muted"
+        >
           Clear
         </button>
       </div>
@@ -193,7 +237,15 @@ function RecentList({ recent }: { recent: VehicleDTO[] }) {
   );
 }
 
-function Empty({ icon, title, text }: { icon: React.ReactNode; title: string; text: string }) {
+function Empty({
+  icon,
+  title,
+  text,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  text: string;
+}) {
   return (
     <div className="flex flex-col items-center py-10 text-center">
       <div className="flex size-14 items-center justify-center rounded-3xl bg-surface-2 text-muted [&_svg]:size-6">
