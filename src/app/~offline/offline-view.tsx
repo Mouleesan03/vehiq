@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock, Plus, ScanLine, Search, SearchX, WifiOff } from "lucide-react";
+import { BarChart3, Lock, Plus, ScanLine, Search, SearchX, WifiOff } from "lucide-react";
 import { LogoMark } from "@/components/logo";
 import { buttonVariants } from "@/components/ui/button";
 import { OfflineBanner } from "@/components/shell/offline-banner";
@@ -9,6 +9,7 @@ import { AutoLock } from "@/components/shell/auto-lock";
 import { VehicleForm } from "@/components/vehicle/vehicle-form";
 import { LocalVehicle, useLocalVehicle } from "@/components/vehicle/local-vehicle";
 import { SearchView } from "@/app/(app)/search-view";
+import { ReportView } from "@/app/(app)/report/report-view";
 import { isLockedNow } from "@/lib/auto-lock-script";
 import { hasOfflinePin, markActive, verifyOfflinePin } from "@/lib/offline-pin";
 import { cn, haptic } from "@/lib/utils";
@@ -73,6 +74,8 @@ export function OfflineView(props: Props) {
         />
       </>
     );
+  } else if (path.startsWith("/report")) {
+    screen = <ReportView />;
   } else if (path.startsWith("/scan")) {
     screen = (
       <Message
@@ -161,6 +164,7 @@ const TABS = [
   { href: "/", label: "Search", icon: Search, match: (p: string) => p === "/" || p.startsWith("/v/") },
   { href: "/scan", label: "Scan", icon: ScanLine, match: (p: string) => p.startsWith("/scan") },
   { href: "/add", label: "Add", icon: Plus, match: (p: string) => p.startsWith("/add") },
+  { href: "/report", label: "Report", icon: BarChart3, match: (p: string) => p.startsWith("/report") },
 ];
 
 function ShellNav({ path }: { path: string }) {

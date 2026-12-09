@@ -148,8 +148,9 @@ export function guessPlate(raw: string): string {
       const lettersRaw = s.slice(end - 4 - len, end - 4);
       const letters = [...lettersRaw].map((c) => (/[A-Z]/.test(c) ? c : TO_LETTER[c] ?? "")).join("");
       if (letters.length !== len) continue;
-      const head = len >= 4 ? `${letters.slice(0, 2)} ${letters.slice(2)}` : letters;
-      return `${head}-${digits}`;
+      // 4–5 letters = province code + series: the shop records plates without the province.
+      const series = len >= 4 ? letters.slice(2) : letters;
+      return `${series}-${digits}`;
     }
   }
   // Old numeric format somewhere in noisy text.

@@ -15,7 +15,7 @@ import { getOcrWorker, guessPlate, ocr, preprocess, type Variant } from "@/lib/p
 import { confidentMatch, rankPlates, suggestions, type PlateEntry } from "@/lib/plate-match";
 import { cn, haptic } from "@/lib/utils";
 import { useVehicleIndex } from "@/lib/vehicle-index";
-import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, vehicleNumberFromQr } from "@/lib/vehicle";
+import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, vehicleNumberFromQr, withoutProvince } from "@/lib/vehicle";
 
 type Cam = "starting" | "ready" | "denied" | "unavailable" | "error";
 type Sheet =
@@ -408,7 +408,8 @@ function ScannerInner() {
             continue;
           }
           if (r.plate) {
-            setLive(r.plate);
+            const plate = withoutProvince(r.plate); // no WP / CP / NP… prefix
+            setLive(plate);
             const plates = indexRef.current;
             const ranked = plates ? rankPlates(r.plate, plates) : [];
             const hit = confidentMatch(ranked);
@@ -418,14 +419,14 @@ function ScannerInner() {
               return;
             }
             const nothingClose = (ranked[0]?.dist ?? 99) > 1.5;
-            if (r.confident && plausiblePlate(r.plate) && nothingClose) {
-              const n = normalizeVehicleNumber(r.plate);
+            if (r.confident && plausiblePlate(plate) && nothingClose) {
+              const n = normalizeVehicleNumber(plate);
               // Two clear AI reads that agree → a vehicle we don't have yet.
               if (n === lastNew) {
                 stopped = true;
                 haptic(25);
-                if (plates) setSheet({ kind: "notfound", display: r.plate });
-                else lookup(r.plate);
+                if (plates) setSheet({ kind: "notfound", display: plate });
+                else lookup(plate);
                 return;
               }
               lastNew = n;

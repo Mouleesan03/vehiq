@@ -92,3 +92,13 @@ export type VehicleDTO = {
   customerName: string;
   phone: string;
 };
+
+const PROVINCE_CODES = ["WP", "CP", "SP", "NP", "EP", "NW", "NC", "UP", "SG"];
+
+/** "WP BAB-1234" -> "BAB-1234": the shop records plates without the province code. */
+export function withoutProvince(display: string): string {
+  const t = display.trim().toUpperCase();
+  const m = t.match(/^([A-Z]{2})[\s-]*([A-Z]{2,3})[\s-]*(\d{4})$/);
+  if (m && PROVINCE_CODES.includes(m[1])) return `${m[2]}-${m[3]}`;
+  return display.trim();
+}

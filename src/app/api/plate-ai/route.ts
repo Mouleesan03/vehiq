@@ -10,13 +10,13 @@ export const dynamic = "force-dynamic";
 const PlateRead = z.object({
   plate: z
     .string()
-    .describe("The number plate exactly as printed, letters and digits only with single spaces/hyphen, e.g. 'WP BAB-1234' or '65-1234'. Empty if no plate is readable."),
+    .describe("The number plate exactly as printed, letters and digits only with single spaces/hyphen, without the province code, e.g. 'BAB-1234' or '65-1234'. Empty if no plate is readable."),
   confident: z.boolean().describe("true only if every character is clearly readable"),
 });
 
 const PROMPT = `You read vehicle number plates for a repair shop in Sri Lanka.
 Read the number plate in this photo. Sri Lankan plates look like "WP BAB-1234" (province code, 2–3 letters, 4 digits), "CAB-1234", or old numeric "65-1234". The province code may be printed small or on a separate line.
-Copy the characters exactly as printed. Do not guess hidden or blurred characters: if the plate is not fully readable, set confident to false; if there is no plate, return an empty plate.`;
+Return the plate WITHOUT the province code (WP, CP, SP, NP, EP, NW, NC, UP, SG), e.g. "WP BAB-1234" → "BAB-1234". Copy the other characters exactly as printed. Do not guess hidden or blurred characters: if the plate is not fully readable, set confident to false; if there is no plate, return an empty plate.`;
 
 let client: Anthropic | null = null;
 

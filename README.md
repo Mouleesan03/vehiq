@@ -4,7 +4,7 @@ A mobile-only Progressive Web App for vehicle repair shops. The shop owner finds
 
 One deployment = one shop = one owner. No accounts, no sign-up. All shop branding comes from environment variables, so the same code serves a bike shop, a car garage or a lorry workshop.
 
-First client: **Mani Garage** (motorbikes, Sri Lanka).
+First client: **Master Engineering Works** (motorbikes, Sri Lanka).
 
 ---
 
@@ -42,7 +42,7 @@ First client: **Mani Garage** (motorbikes, Sri Lanka).
 | `ADMIN_PIN_HASH` | yes | `$2b$12$…` | bcrypt hash of the owner's PIN (4–12 digits). Generate with `npm run hash-pin`. |
 | `SESSION_SECRET` | yes | 43 random chars | At least 32 characters. `npm run hash-pin` prints a fresh one. Changing it signs everyone out. |
 | `APP_NAME` | no | `Vehiq` | Product name on login, splash, install prompt and PWA manifest. |
-| `SHOP_NAME` | no | `Mani Garage` | Header, QR stickers, page footers. |
+| `SHOP_NAME` | no | `Master Engineering Works` | Header, QR stickers, page footers. |
 | `DEFAULT_VEHICLE_TYPE` | no | `BIKE` | One of `BIKE`, `THREE_WHEELER`, `CAR`, `VAN`, `LORRY`, `OTHER`. |
 | `ENABLED_VEHICLE_TYPES` | no | `BIKE,THREE_WHEELER` | Types this shop handles. With one type (the default) the form has only 3 fields and labels say e.g. "Bike number". |
 | `AUTO_LOCK_MINUTES` | no | `30` | Lock the app after this many minutes without use; the PIN is asked again. `0` turns it off. |
@@ -140,7 +140,7 @@ On your computer run `npm run hash-pin`, enter the owner's PIN (4–12 digits) a
    | `DIRECT_URL` | Supabase Session pooler URL (5432) |
    | `ADMIN_PIN_HASH` | from `npm run hash-pin` (paste as-is, no backslashes) |
    | `SESSION_SECRET` | from `npm run hash-pin` |
-   | `SHOP_NAME` | e.g. `Mani Garage` |
+   | `SHOP_NAME` | e.g. `Master Engineering Works` |
    | `DEFAULT_VEHICLE_TYPE` | e.g. `BIKE` |
    | optional | `APP_NAME`, `ENABLED_VEHICLE_TYPES`, `ACCENT_COLOR`, `AUTO_LOCK_MINUTES`, `ANTHROPIC_API_KEY` |
 

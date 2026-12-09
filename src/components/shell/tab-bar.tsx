@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion } from "framer-motion";
-import { Plus, ScanLine, Search } from "lucide-react";
+import { BarChart3, Plus, ScanLine, Search } from "lucide-react";
 import { useKeyboard } from "@/hooks/use-keyboard";
 import { cn, haptic } from "@/lib/utils";
 
@@ -11,6 +11,7 @@ const TABS = [
   { href: "/", label: "Search", icon: Search, match: (p: string) => p === "/" || p.startsWith("/v/") },
   { href: "/scan", label: "Scan", icon: ScanLine, match: (p: string) => p.startsWith("/scan") },
   { href: "/add", label: "Add", icon: Plus, match: (p: string) => p.startsWith("/add") },
+  { href: "/report", label: "Report", icon: BarChart3, match: (p: string) => p.startsWith("/report") },
 ];
 
 export function TabBar() {

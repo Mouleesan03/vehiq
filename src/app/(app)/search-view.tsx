@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { History, Plus, ScanLine, Search, SearchX, X } from "lucide-react";
+import { BarChart3, ChevronRight, History, Plus, ScanLine, Search, SearchX, X } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import {
   SwipeToDelete,
@@ -125,7 +125,10 @@ export function SearchView() {
 
       <div className="mt-5">
         {!term ? (
-          <RecentList recent={recent} />
+          <>
+            {index && <TotalStrip total={index.length} today={index.filter((e) => (e.a ?? 0) >= startOfToday()).length} />}
+            <RecentList recent={recent} />
+          </>
         ) : status === "loading" ? (
           <div className="space-y-2.5">
             {[0, 1, 2].map((i) => (
@@ -188,6 +191,35 @@ function ResultList({ items }: { items: VehicleDTO[] }) {
       </ul>
     {items.length > 0 && <p className="mt-3 text-center text-xs text-muted/80">Swipe a card left to delete</p>}
     </>
+  );
+}
+
+function startOfToday() {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
+
+function TotalStrip({ total, today }: { total: number; today: number }) {
+  return (
+    <Link
+      href="/report"
+      className="pressable mb-5 flex items-center gap-3 rounded-2xl border border-border bg-surface px-4 py-3 shadow-soft"
+    >
+      <div className="flex size-10 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+        <BarChart3 className="size-5" />
+      </div>
+      <div className="flex-1">
+        <p className="text-[13px] text-muted">Total vehicles</p>
+        <p className="text-xl leading-tight font-bold tabular-nums">{total}</p>
+      </div>
+      {today > 0 && (
+        <span className="rounded-full bg-emerald-500/12 px-2.5 py-1 text-[13px] font-semibold text-emerald-600 dark:text-emerald-400">
+          +{today} today
+        </span>
+      )}
+      <ChevronRight className="size-5 text-muted/50" />
+    </Link>
   );
 }
 

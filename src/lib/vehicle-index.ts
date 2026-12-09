@@ -9,7 +9,8 @@ import { normalizeVehicleNumber, phoneSearchDigits, type VehicleDTO, type Vehicl
  * then refreshed from the server in the background.
  */
 
-export type IndexEntry = { n: string; d: string; c: string; p: string; t: VehicleTypeValue };
+/** n number, d display, c customer, p phone, t type, a added (ms since epoch). */
+export type IndexEntry = { n: string; d: string; c: string; p: string; t: VehicleTypeValue; a?: number };
 
 const KEY = "vehiq:index";
 const REFRESH_MS = 15_000;
@@ -65,14 +66,15 @@ export function refreshIndex(force = false): Promise<void> {
 
 /** Changes still waiting in the outbox stay visible after a refresh from the server. */
 function withPending(list: IndexEntry[]): IndexEntry[] {
-  let ops: { kind: string; number: string; original?: string; vehicle?: VehicleDTO }[] = [];
+  let ops: { kind: string; number: string; original?: string; vehicle?: VehicleDTO; at?: number }[] = [];
   try {
     ops = JSON.parse(localStorage.getItem("vehiq:outbox") || "[]");
   } catch {}
   for (const op of ops) {
     if (op.kind === "delete") list = list.filter((e) => e.n !== op.number);
     else if (op.vehicle) {
-      const e = toEntry(op.vehicle);
+      const prev = list.find((x) => x.n === (op.original ?? op.number));
+      const e = { ...toEntry(op.vehicle), a: prev?.a ?? op.at };
       list = [e, ...list.filter((x) => x.n !== e.n && x.n !== op.original)];
     }
   }
@@ -99,7 +101,8 @@ export const toDTO = (e: IndexEntry): VehicleDTO => ({
 export function upsertIndex(v: VehicleDTO, oldNumber?: string) {
   const list = read();
   if (!list) return;
-  const e = toEntry(v);
+  const prev = list.find((x) => x.n === (oldNumber ?? v.vehicleNumber) || x.n === v.vehicleNumber);
+  const e = { ...toEntry(v), a: prev?.a ?? Date.now() };
   write([e, ...list.filter((x) => x.n !== e.n && x.n !== oldNumber)]);
 }
 
