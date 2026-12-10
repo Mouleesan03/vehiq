@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { CalendarDays, ChevronLeft, CloudOff, Copy, MessageCircle, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from "lucide-react";
+import { CalendarDays, ChevronLeft, CloudOff, Copy, MessageCircle, Pencil, Phone, StickyNote, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plate } from "@/components/vehicle/plate";
 import { TypeIcon } from "@/components/vehicle/type-icon";
@@ -164,7 +164,7 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
       </section>
 
       {/* Big, thumb-sized actions like the phone's contact screen */}
-      <div className="mt-6 grid grid-cols-3 gap-2.5">
+      <div className="mt-6 grid grid-cols-2 gap-2.5">
         <ActionButton href={`tel:${v.phone}`} label="Call" className="bg-accent text-accent-fg">
           <Phone className="size-6" />
         </ActionButton>
@@ -175,9 +175,6 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
           className="bg-[#25D366] text-[#06210f]"
         >
           <MessageCircle className="size-6" />
-        </ActionButton>
-        <ActionButton href={`sms:${v.phone}`} label="Message" className="bg-surface-2 text-fg">
-          <MessageSquare className="size-6" />
         </ActionButton>
       </div>
 
