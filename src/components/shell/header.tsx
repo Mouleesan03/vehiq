@@ -9,6 +9,7 @@ import { logout } from "@/app/login/actions";
 import { clearRecent } from "@/lib/recent";
 import { clearIndex } from "@/lib/vehicle-index";
 import { forgetOfflinePin } from "@/lib/offline-pin";
+import { clearPhoneBackup } from "@/lib/phone-backup";
 import { ThemeSwitch } from "./theme-switch";
 
 export function Header({ appName, shopName }: { appName: string; shopName: string }) {
@@ -51,6 +52,7 @@ export function Header({ appName, shopName }: { appName: string; shopName: strin
                 clearRecent();
                 clearIndex();
                 forgetOfflinePin();
+                await clearPhoneBackup();
                 try {
                   sessionStorage.clear();
                   navigator.serviceWorker?.controller?.postMessage({ type: "VEHIQ_CLEAR" });

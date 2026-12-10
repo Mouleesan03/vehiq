@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { BarChart3, Bike, CalendarDays, ChevronDown, Download } from "lucide-react";
 import { VehicleCard } from "@/components/vehicle/vehicle-card";
+import { BackupCard } from "@/components/shell/backup-card";
 import { refreshIndex, toDTO, useVehicleIndex, type IndexEntry } from "@/lib/vehicle-index";
 import { cn, haptic } from "@/lib/utils";
 
@@ -268,6 +269,7 @@ export function ReportView() {
           })}
         </ul>
       )}
+      <BackupCard />
       {stats.undated > 0 && (
         <p className="mt-4 text-center text-xs text-muted">{stats.undated} without a date yet — they appear after the next sync.</p>
       )}
