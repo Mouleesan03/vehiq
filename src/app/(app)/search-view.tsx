@@ -15,6 +15,7 @@ import { searchIndex, useVehicleIndex } from "@/lib/vehicle-index";
 import { useOutbox } from "@/lib/outbox";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { ContactList } from "@/components/vehicle/contact-list";
+import { InShop } from "@/components/vehicle/in-shop";
 import { cn, haptic } from "@/lib/utils";
 import { useKeyboard } from "@/hooks/use-keyboard";
 import { avatarText } from "@/components/vehicle/contact-list";
@@ -138,6 +139,7 @@ export function SearchView() {
         {!term ? (
           <>
             {index && <TotalStrip total={index.length} today={index.filter((e) => (e.a ?? 0) >= startOfToday()).length} />}
+            <InShop />
             {index?.length ? (
               <>
                 {recent.length > 0 && <RecentStrip recent={recent} />}

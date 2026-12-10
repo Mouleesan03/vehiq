@@ -34,8 +34,39 @@ model Vehicle {
   notes         String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
+  jobs          Job[]
 
   @@index([phone])
+}
+
+enum JobStatus {
+  /// Bike is in the shop, work going on.
+  IN_SHOP
+  /// Work finished, waiting for the customer.
+  READY
+  /// Handed back to the customer.
+  DONE
+}
+
+/// One visit / service of a bike: what was done, the bill, the km reading.
+model Job {
+  id            String    @id @default(cuid())
+  vehicleNumber String
+  vehicle       Vehicle   @relation(fields: [vehicleNumber], references: [vehicleNumber], onDelete: Cascade, onUpdate: Cascade)
+  /// Work done or the customer's complaint.
+  work          String
+  /// Bill in rupees.
+  amount        Int?
+  /// Odometer reading.
+  km            Int?
+  status        JobStatus @default(IN_SHOP)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  readyAt       DateTime?
+  doneAt        DateTime?
+
+  @@index([status])
+  @@index([vehicleNumber, createdAt])
 }
 
 /// Failed-login throttle, keyed by client IP.

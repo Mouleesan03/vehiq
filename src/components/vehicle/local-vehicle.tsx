@@ -9,6 +9,7 @@ import { Plate } from "@/components/vehicle/plate";
 import { avatarText } from "@/components/vehicle/contact-list";
 import { TypeIcon } from "@/components/vehicle/type-icon";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
+import { JobsSection } from "@/components/vehicle/jobs-section";
 import { NotRegistered } from "@/components/vehicle/not-registered";
 import { useOutbox } from "@/lib/outbox";
 import { addRecent, removeRecent } from "@/lib/recent";
@@ -181,8 +182,11 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
         </ActionButton>
       </div>
 
+      {/* In the shop now + service history */}
+      <JobsSection v={v} shopName={shopName} />
+
       {/* Details */}
-      <section className="mt-5 divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface shadow-soft">
+      <section className="mt-6 divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface shadow-soft">
         <div className="flex items-center pr-2">
           <a href={`tel:${v.phone}`} className="pressable flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4">
             <Phone className="size-5 shrink-0 text-muted" />
