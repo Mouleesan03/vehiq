@@ -15,7 +15,9 @@ import { searchIndex, useVehicleIndex } from "@/lib/vehicle-index";
 import { useOutbox } from "@/lib/outbox";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { ContactList } from "@/components/vehicle/contact-list";
-import { cn } from "@/lib/utils";
+import { cn, haptic } from "@/lib/utils";
+import { useKeyboard } from "@/hooks/use-keyboard";
+import { initials } from "@/components/vehicle/contact-list";
 import {
   normalizeVehicleNumber,
   VEHICLE_NUMBER_RE,
@@ -37,6 +39,7 @@ export function SearchView() {
     [index, q],
   );
   const inputRef = useRef<HTMLInputElement>(null);
+  const kb = useKeyboard();
 
   // Restore the last query when coming back from a vehicle page.
   useEffect(() => {
@@ -92,46 +95,53 @@ export function SearchView() {
     /\d/.test(normalized);
 
   return (
-    <div className="px-4 pt-2">
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted" />
-        <input
-          ref={inputRef}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          autoFocus
-          type="search"
-          enterKeyHint="search"
-          autoCapitalize="characters"
-          autoCorrect="off"
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Number, name or phone"
-          aria-label="Search vehicles"
-          className="h-16 w-full rounded-[22px] border border-border bg-surface pr-14 pl-12 text-[18px] font-medium shadow-soft outline-none transition-[border-color,box-shadow] duration-200 placeholder:font-normal placeholder:text-muted/70 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
-        />
-        {q && (
-          <button
-            onClick={() => {
-              setQ("");
-              inputRef.current?.focus();
-            }}
-            aria-label="Clear"
-            className="pressable absolute top-1/2 right-2 flex size-12 -translate-y-1/2 items-center justify-center rounded-2xl text-muted"
-          >
-            <X className="size-5" />
-          </button>
+    <div className="px-4 pt-2 pb-20">
+      {/* Search sits at the bottom, above the tabs, within thumb reach on big Android phones. */}
+      <div
+        className={cn(
+          "fixed inset-x-0 z-30 mx-auto max-w-[480px] px-3 transition-[bottom] duration-200",
+          kb.open ? "bottom-2" : "bottom-[calc(4.75rem+max(0.5rem,env(safe-area-inset-bottom)))]",
         )}
+      >
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-4 z-10 size-5 -translate-y-1/2 text-muted" />
+          <input
+            ref={inputRef}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            type="search"
+            enterKeyHint="search"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="Search number, name or phone"
+            aria-label="Search vehicles"
+            className="h-14 w-full rounded-[22px] border border-border bg-surface pr-14 pl-12 text-[17px] font-medium shadow-soft outline-none transition-[border-color,box-shadow] duration-200 placeholder:font-normal placeholder:text-muted/80 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)] [&::-webkit-search-cancel-button]:hidden"
+          />
+          {q && (
+            <button
+              onClick={() => {
+                setQ("");
+                inputRef.current?.focus();
+              }}
+              aria-label="Clear"
+              className="pressable absolute top-1/2 right-1.5 flex size-11 -translate-y-1/2 items-center justify-center rounded-2xl text-muted"
+            >
+              <X className="size-5" />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="mt-5">
+      <div>
         {!term ? (
           <>
             {index && <TotalStrip total={index.length} today={index.filter((e) => (e.a ?? 0) >= startOfToday()).length} />}
             {index?.length ? (
               <>
-                {recent.length > 0 && <RecentList recent={recent.slice(0, 3)} />}
-                <div className="mt-6">
+                {recent.length > 0 && <RecentStrip recent={recent} />}
+                <div className="mt-5">
                   <ContactList entries={index} />
                 </div>
               </>
@@ -296,5 +306,39 @@ function Empty({
       <p className="mt-4 text-[17px] font-semibold">{title}</p>
       <p className="mt-1 text-sm text-muted">{text}</p>
     </div>
+  );
+}
+
+/** Recently opened customers as a row of avatars, like favourites in the phone's contacts. */
+function RecentStrip({ recent }: { recent: VehicleDTO[] }) {
+  return (
+    <section>
+      <div className="flex items-center justify-between px-1">
+        <h2 className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-muted uppercase">
+          <History className="size-4" /> Recent
+        </h2>
+        <button onClick={clearRecent} className="pressable -mr-2 h-9 rounded-xl px-2 text-[13px] font-medium text-muted">
+          Clear
+        </button>
+      </div>
+      <ul className="no-scrollbar -mx-4 mt-1 flex gap-1 overflow-x-auto px-3">
+        {recent.map((v) => (
+          <li key={v.vehicleNumber} className="shrink-0">
+            <Link
+              href={`/v/${encodeURIComponent(v.vehicleNumber)}`}
+              prefetch={false}
+              onClick={() => haptic()}
+              className="pressable flex w-[76px] flex-col items-center rounded-2xl px-1 py-2 text-center"
+            >
+              <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft text-[18px] font-bold text-accent-ink">
+                {initials(v.customerName) || "?"}
+              </span>
+              <span className="mt-1.5 w-full truncate text-[13px] font-medium">{v.customerName.split(" ")[0]}</span>
+              <span className="w-full truncate font-mono text-[11px] text-muted">{v.displayNumber}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

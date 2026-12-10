@@ -1,18 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
 import { Phone } from "lucide-react";
 import { formatPhone } from "@/lib/vehicle";
 import type { IndexEntry } from "@/lib/vehicle-index";
-import { haptic } from "@/lib/utils";
+import { cn, haptic } from "@/lib/utils";
 
 const letterOf = (name: string) => {
   const c = name.trim().charAt(0).toUpperCase();
   return c >= "A" && c <= "Z" ? c : "#";
 };
 
-const initials = (name: string) =>
+export const initials = (name: string) =>
   name
     .trim()
     .split(/\s+/)
@@ -20,7 +21,10 @@ const initials = (name: string) =>
     .map((w) => w.charAt(0).toUpperCase())
     .join("");
 
-/** All customers A–Z with letter headers and a jump bar, like the phone's contacts app. */
+/** Height of the sticky app header, so a jumped-to letter lands just below it. */
+const HEADER_OFFSET = 60;
+
+/** All customers A–Z with letter headers and a side index, like the phone's contacts app. */
 export function ContactList({ entries }: { entries: IndexEntry[] }) {
   const groups = useMemo(() => {
     const sorted = [...entries].sort(
@@ -54,43 +58,46 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
     return out;
   }, [groups, limit]);
 
-  const jump = (letter: string) => {
-    const el = document.getElementById(`letter-${letter}`);
+  // The side index shows only while the list is on screen.
+  const sectionRef = useRef<HTMLElement>(null);
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    const el = sectionRef.current;
     if (!el) return;
-    haptic(8);
-    // Below the sticky app header.
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 64, behavior: "auto" });
-  };
+    const io = new IntersectionObserver(([e]) => setInView(e.isIntersecting), { rootMargin: "-40% 0px -20% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   if (!entries.length) return null;
 
   return (
-    <section aria-label="All customers" className="relative">
-      <h2 className="mb-1 px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
-        All customers · A–Z
+    <section ref={sectionRef} aria-label="All customers">
+      <h2 className="px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
+        All customers · {entries.length}
       </h2>
-      <div className="pr-6">
+      <div className="mt-1 pr-5">
         {shown.map(([letter, list]) => (
-          <div key={letter} id={`letter-${letter}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]">
-            <p className="sticky top-14 z-10 -mx-1 bg-bg/90 px-2 py-1.5 text-[13px] font-bold text-accent-ink backdrop-blur">
+          <div key={letter} id={`letter-${letter}`}>
+            <p className="sticky top-14 z-10 -mx-4 bg-bg/95 px-5 py-1 text-[15px] font-bold text-accent-ink backdrop-blur">
               {letter}
             </p>
-            <ul className="divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface">
+            <ul>
               {list.map((e) => (
                 <li key={e.n} className="flex items-center">
                   <Link
                     href={`/v/${encodeURIComponent(e.n)}`}
                     prefetch={false}
                     onClick={() => haptic()}
-                    className="pressable flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
+                    className="pressable flex min-w-0 flex-1 items-center gap-3 py-1"
                   >
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[14px] font-bold text-accent-ink">
+                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[15px] font-bold text-accent-ink">
                       {initials(e.c) || "?"}
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[16px] font-semibold">{e.c}</span>
+                    <span className="min-w-0 flex-1 border-b border-border py-2.5">
+                      <span className="block truncate text-[17px] font-medium">{e.c}</span>
                       <span className="block truncate text-[13px] text-muted">
-                        <span className="font-mono font-semibold text-fg/80">{e.d}</span>
+                        <span className="font-mono font-semibold text-fg/75">{e.d}</span>
                         {e.m ? ` · ${e.m}` : ""} · {formatPhone(e.p)}
                       </span>
                     </span>
@@ -99,7 +106,7 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
                     href={`tel:${e.p}`}
                     onClick={() => haptic()}
                     aria-label={`Call ${e.c}`}
-                    className="pressable mr-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+                    className="pressable ml-1 flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
                   >
                     <Phone className="size-5" />
                   </a>
@@ -109,30 +116,89 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
           </div>
         ))}
       </div>
+      <LetterIndex letters={groups.map(([l]) => l)} visible={inView} />
+    </section>
+  );
+}
 
-      {/* A–Z jump bar */}
+/**
+ * Right-edge A–Z index. Tap a letter to glide there; drag along it to flip through
+ * letters (a big bubble shows where you are), like the iPhone contacts app.
+ */
+function LetterIndex({ letters, visible }: { letters: string[]; visible: boolean }) {
+  const [active, setActive] = useState<string | null>(null);
+  const last = useRef<string | null>(null);
+  const hide = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const go = (letter: string, smooth: boolean) => {
+    last.current = letter;
+    clearTimeout(hide.current);
+    setActive(letter);
+    haptic(6);
+    const el = document.getElementById(`letter-${letter}`);
+    if (!el) return;
+    const top = el.getBoundingClientRect().top + window.scrollY - HEADER_OFFSET;
+    window.scrollTo({ top, behavior: smooth ? "smooth" : "instant" });
+  };
+
+  const letterAt = (x: number, y: number) =>
+    (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>("[data-letter]")?.dataset.letter;
+
+  const end = () => {
+    last.current = null;
+    hide.current = setTimeout(() => setActive(null), 400);
+  };
+
+  return (
+    <>
       <nav
         aria-label="Jump to letter"
-        className="fixed top-1/2 right-0.5 z-20 flex -translate-y-1/2 flex-col items-center rounded-full py-1 select-none"
-        onTouchMove={(ev) => {
-          const t = ev.touches[0];
-          const el = document.elementFromPoint(t.clientX, t.clientY) as HTMLElement | null;
-          const l = el?.dataset.letter;
-          if (l) jump(l);
+        className={cn(
+          "fixed top-1/2 right-0 z-30 flex -translate-y-1/2 touch-none flex-col items-center px-1 py-2 select-none transition-opacity duration-200",
+          visible ? "opacity-100" : "pointer-events-none opacity-0",
+        )}
+        onPointerDown={(ev) => {
+          ev.currentTarget.setPointerCapture(ev.pointerId);
+          const l = letterAt(ev.clientX, ev.clientY);
+          if (l) go(l, true);
         }}
+        onPointerMove={(ev) => {
+          if (!ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
+          // Find the letter at the finger's height, even if the finger drifts sideways.
+          const rect = ev.currentTarget.getBoundingClientRect();
+          const l = letterAt(rect.left + rect.width / 2, ev.clientY);
+          if (l && l !== last.current) go(l, false);
+        }}
+        onPointerUp={end}
+        onPointerCancel={end}
       >
-        {groups.map(([letter]) => (
-          <button
-            key={letter}
-            data-letter={letter}
-            onClick={() => jump(letter)}
-            className="flex h-[18px] w-5 items-center justify-center text-[11px] font-bold text-accent-ink"
-            style={{ touchAction: "none" }}
+        {letters.map((l) => (
+          <span
+            key={l}
+            data-letter={l}
+            className={cn(
+              "flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold transition-colors",
+              active === l ? "bg-accent text-accent-fg" : "text-accent-ink",
+            )}
           >
-            {letter}
-          </button>
+            {l}
+          </span>
         ))}
       </nav>
-    </section>
+      <AnimatePresence>
+        {active && (
+          <motion.div
+            key="bubble"
+            initial={{ opacity: 0, scale: 0.85 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.85 }}
+            transition={{ duration: 0.12 }}
+            className="pointer-events-none fixed inset-0 z-50 m-auto flex size-20 items-center justify-center rounded-3xl bg-surface-2/95 text-4xl font-bold text-accent-ink shadow-soft backdrop-blur"
+          >
+            {active}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }
