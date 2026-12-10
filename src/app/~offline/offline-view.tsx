@@ -91,7 +91,7 @@ export function OfflineView(props: Props) {
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col">
       <AutoLock idleMs={props.idleMs} />
-      <header className="sticky top-0 z-30 bg-bg/80 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <header className="sticky top-0 z-30 bg-bg/95 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
         <div className="flex h-14 items-center gap-3 px-4">
           <LogoMark className="size-8" />
           <div className="min-w-0 flex-1 leading-tight">

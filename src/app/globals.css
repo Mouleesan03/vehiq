@@ -188,6 +188,30 @@
   }
 }
 
+/* Android: live blur behind fixed bars is repainted on every scroll frame and makes
+   cheaper phones stutter. Use solid surfaces there instead (looks almost the same). */
+.android .glass,
+.android [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+.android .glass:not([class*="bg-black"]) {
+  background: var(--surface);
+}
+
+/* Low-memory / older phones (or "reduce motion" on): no long animations or soft shadows. */
+.lowend *:not(.pressable),
+.lowend *::before,
+.lowend *::after {
+  animation-duration: 1ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 1ms !important;
+  scroll-behavior: auto !important;
+}
+.lowend .shadow-soft {
+  box-shadow: none !important;
+}
+
 @keyframes page-in {
   from {
     opacity: 0;

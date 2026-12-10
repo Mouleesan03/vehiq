@@ -88,7 +88,7 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
             </p>
             <ul>
               {list.map((e) => (
-                <li key={e.n} className="flex items-center">
+                <li key={e.n} className="flex items-center [contain-intrinsic-size:auto_66px] [content-visibility:auto]">
                   <Link
                     href={`/v/${encodeURIComponent(e.n)}`}
                     prefetch={false}

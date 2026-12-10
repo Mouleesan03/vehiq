@@ -5,6 +5,8 @@ import { Toaster } from "@/components/ui/toaster";
 import { THEME_COLORS, themeScript } from "@/lib/theme-constants";
 import "./globals.css";
 
+const deviceScript = `(function(){try{var d=document.documentElement,n=navigator;if(/Android/i.test(n.userAgent))d.classList.add("android");var m=n.deviceMemory,c=n.hardwareConcurrency;if((m&&m<=4)||(c&&c<=4)||matchMedia("(prefers-reduced-motion: reduce)").matches)d.classList.add("lowend")}catch(e){}})()`;
+
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
 
@@ -53,6 +55,8 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <head>
         {/* Apply the owner's Light/Dark choice before first paint. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Tag Android and low-memory phones before first paint, so CSS can drop costly effects. */}
+        <script dangerouslySetInnerHTML={{ __html: deviceScript }} />
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
         {children}
