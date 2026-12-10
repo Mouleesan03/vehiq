@@ -23,11 +23,11 @@ export function generateMetadata(): Metadata {
     formatDetection: { telephone: false },
     icons: {
       icon: [
-        { url: "/favicon.ico", sizes: "16x16 32x32 48x48" },
-        { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
-        { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+        { url: "/favicon.ico?v=vq1", sizes: "16x16 32x32 48x48" },
+        { url: "/icons/favicon-32.png?v=vq1", sizes: "32x32", type: "image/png" },
+        { url: "/icons/icon-192.png?v=vq1", sizes: "192x192", type: "image/png" },
       ],
-      apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+      apple: [{ url: "/apple-touch-icon.png?v=vq1", sizes: "180x180" }],
     },
     // Next 15 only emits "mobile-web-app-capable"; iOS needs the apple- one to open full-screen.
     other: { "apple-mobile-web-app-capable": "yes" },

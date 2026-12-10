@@ -3,7 +3,8 @@
  * Runs automatically before `next build`; run by hand with `npm run icons`.
  *
  * Env:
- *   ICON_STYLE  "gear" (default): a gear with the app's initial
+ *   ICON_STYLE  "vq" (default): V + Q monogram, lime on dark green
+ *               "gear": a gear with the app's initial
  *               "vehiq": the Vehiq "V" with scanner corners
  *   ICON_TEXT   1–2 characters inside the gear (default: first letter of APP_NAME → "V")
  *   ACCENT_COLOR hex colour used for the artwork
@@ -36,7 +37,8 @@ const c2 = mix(accent, "#22d3ee", 0.45);
 const navyTop = mix(c1, "#0b0d18", 0.78);
 
 // ── Style + text ─────────────────────────────────────────────────────
-const style = (process.env.ICON_STYLE ?? "gear").trim().toLowerCase() === "vehiq" ? "vehiq" : "gear";
+const styleEnv = (process.env.ICON_STYLE ?? "vq").trim().toLowerCase();
+const style: "vq" | "gear" | "vehiq" = styleEnv === "vehiq" || styleEnv === "gear" ? styleEnv : "vq";
 const appInitial = (process.env.APP_NAME ?? "Vehiq").trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "V";
 const iconText = ((process.env.ICON_TEXT ?? "").trim() || appInitial).toUpperCase().slice(0, 2);
 
@@ -125,8 +127,50 @@ function vehiqMark() {
     <path d="M168 170h58l30 104 30-104h58l-58 172h-60z" fill="url(#v)"/>`;
 }
 
+// ── V + Q monogram ───────────────────────────────────────────────────
+const LIME = "#E2F78B";
+const GREEN_TOP = "#0D3A19";
+const GREEN_BOTTOM = "#031609";
+
+/**
+ * A "Q" ring with the "V" running through it. The V's left arm ends in a round tip inside
+ * the ring; a dark outline cuts the ring where the arms cross, so the letters interlock.
+ */
+function vqMark() {
+  const left = `x1="114" y1="24" x2="262" y2="300"`;
+  const right = `x1="416" y1="24" x2="334" y2="168"`;
+  return `<defs>
+      <clipPath id="vqtop"><rect x="0" y="96" width="512" height="416"/></clipPath>
+      <mask id="vqcut" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512">
+        <rect width="512" height="512" fill="#fff"/>
+        <line ${left} stroke="#000" stroke-width="102" stroke-linecap="round"/>
+        <line ${right} stroke="#000" stroke-width="86"/>
+      </mask>
+    </defs>
+    <g transform="translate(-5 -16)" clip-path="url(#vqtop)" fill="none" stroke="${LIME}">
+      <g mask="url(#vqcut)">
+        <circle cx="262" cy="296" r="92" stroke-width="58"/>
+        <line x1="322" y1="364" x2="404" y2="456" stroke-width="56"/>
+      </g>
+      <line ${left} stroke-width="74" stroke-linecap="round"/>
+      <line ${right} stroke-width="60"/>
+    </g>`;
+}
+
+function vqIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }) {
+  const off = (512 * (1 - scale)) / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs><linearGradient id="vqbg" x1="0" y1="0" x2="1" y2="1">
+    <stop offset="0" stop-color="${GREEN_TOP}"/><stop offset="1" stop-color="${GREEN_BOTTOM}"/>
+  </linearGradient></defs>
+  <rect width="512" height="512" rx="${rounded ? 112 : 0}" fill="url(#vqbg)"/>
+  <g transform="translate(${off} ${off}) scale(${scale})">${vqMark()}</g>
+</svg>`;
+}
+
 /** `scale` < 1 keeps the mark inside Android's maskable safe zone. */
 function appIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }) {
+  if (style === "vq") return vqIconSvg({ rounded, scale });
   const off = (512 * (1 - scale)) / 2;
   const mark = style === "gear" ? gearMark() : vehiqMark();
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
@@ -138,6 +182,13 @@ function appIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }
 
 /** Favicon (16–48 px): no background detail, just the bold shape. */
 function faviconSvg() {
+  // Tiny sizes: same mark, solid background, slightly bigger in the frame.
+  if (style === "vq") {
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="120" fill="${GREEN_BOTTOM}"/>
+  <g transform="translate(-28 -28) scale(1.11)">${vqMark()}</g>
+</svg>`;
+  }
   if (style === "gear") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   ${defs}
