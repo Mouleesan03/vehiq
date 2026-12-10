@@ -91,6 +91,8 @@ export type VehicleDTO = {
   vehicleType: VehicleTypeValue;
   customerName: string;
   phone: string;
+  model?: string | null;
+  notes?: string | null;
 };
 
 const PROVINCE_CODES = ["WP", "CP", "SP", "NP", "EP", "NW", "NC", "UP", "SG"];

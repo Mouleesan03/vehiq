@@ -10,6 +10,8 @@ export function toDTO(v: Vehicle): VehicleDTO {
     vehicleType: v.vehicleType,
     customerName: v.customerName,
     phone: v.phone,
+    model: v.model,
+    notes: v.notes,
   };
 }
 
@@ -32,7 +34,10 @@ export async function searchVehicles(raw: string): Promise<VehicleDTO[]> {
   const or: object[] = [];
   if (num) or.push({ vehicleNumber: { contains: num } });
   if (onlyPhoneChars && digits.length >= 2) or.push({ phone: { contains: digits } });
-  if (hasLetters && q.length >= 2) or.push({ customerName: { contains: q, mode: "insensitive" } });
+  if (hasLetters && q.length >= 2) {
+    or.push({ customerName: { contains: q, mode: "insensitive" } });
+    or.push({ model: { contains: q, mode: "insensitive" } });
+  }
   if (!or.length) return [];
 
   const rows = await db.vehicle.findMany({

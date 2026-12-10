@@ -110,6 +110,8 @@ function parseLocal(input: VehicleInput): { vehicle: VehicleDTO } | { error: Sav
       customerName: r.data.customerName,
       phone: r.data.phone,
       vehicleType: r.data.vehicleType ?? "BIKE",
+      model: r.data.model ?? null,
+      notes: r.data.notes ?? null,
     },
   };
 }

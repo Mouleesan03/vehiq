@@ -13,6 +13,7 @@ export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }
     <div className="flex items-center rounded-2xl border border-border bg-surface shadow-soft">
       <Link
         href={`/v/${encodeURIComponent(v.vehicleNumber)}`}
+        prefetch={false}
         onClick={() => haptic()}
         draggable={false}
         className="pressable flex min-w-0 flex-1 items-center gap-3 py-4 pl-4"
@@ -30,7 +31,8 @@ export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }
             )}
           </p>
           <p className="mt-0.5 truncate text-[13px] text-muted">
-            {v.customerName} · {formatPhone(v.phone)}
+            {v.customerName}
+            {v.model ? ` · ${v.model}` : ""} · {formatPhone(v.phone)}
           </p>
         </div>
       </Link>

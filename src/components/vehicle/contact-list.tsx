@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Phone } from "lucide-react";
 import { formatPhone } from "@/lib/vehicle";
 import type { IndexEntry } from "@/lib/vehicle-index";
@@ -37,6 +37,23 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
     return [...map.entries()].sort(([a], [b]) => (a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b)));
   }, [entries]);
 
+  // Paint the first rows at once, the rest right after (keeps slower Android phones smooth).
+  const [limit, setLimit] = useState(40);
+  useEffect(() => {
+    const t = setTimeout(() => setLimit(Infinity), 50);
+    return () => clearTimeout(t);
+  }, []);
+  const shown = useMemo(() => {
+    let left = limit;
+    const out: [string, IndexEntry[]][] = [];
+    for (const [l, list] of groups) {
+      if (left <= 0) break;
+      out.push([l, list.slice(0, left)]);
+      left -= list.length;
+    }
+    return out;
+  }, [groups, limit]);
+
   const jump = (letter: string) => {
     const el = document.getElementById(`letter-${letter}`);
     if (!el) return;
@@ -53,7 +70,7 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
         All customers · A–Z
       </h2>
       <div className="pr-6">
-        {groups.map(([letter, list]) => (
+        {shown.map(([letter, list]) => (
           <div key={letter} id={`letter-${letter}`} className="[content-visibility:auto] [contain-intrinsic-size:auto_400px]">
             <p className="sticky top-14 z-10 -mx-1 bg-bg/90 px-2 py-1.5 text-[13px] font-bold text-accent-ink backdrop-blur">
               {letter}
@@ -63,6 +80,7 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
                 <li key={e.n} className="flex items-center">
                   <Link
                     href={`/v/${encodeURIComponent(e.n)}`}
+                    prefetch={false}
                     onClick={() => haptic()}
                     className="pressable flex min-w-0 flex-1 items-center gap-3 py-2.5 pl-3"
                   >
@@ -72,7 +90,8 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[16px] font-semibold">{e.c}</span>
                       <span className="block truncate text-[13px] text-muted">
-                        <span className="font-mono font-semibold text-fg/80">{e.d}</span> · {formatPhone(e.p)}
+                        <span className="font-mono font-semibold text-fg/80">{e.d}</span>
+                        {e.m ? ` · ${e.m}` : ""} · {formatPhone(e.p)}
                       </span>
                     </span>
                   </Link>

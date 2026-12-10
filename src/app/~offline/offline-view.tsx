@@ -13,7 +13,7 @@ import { ReportView } from "@/app/(app)/report/report-view";
 import { isLockedNow } from "@/lib/auto-lock-script";
 import { hasOfflinePin, markActive, verifyOfflinePin } from "@/lib/offline-pin";
 import { cn, haptic } from "@/lib/utils";
-import { formatPhone, tidyDisplayNumber, type VehicleTypeValue } from "@/lib/vehicle";
+import { formatPhone, tidyDisplayNumber, withoutProvince, type VehicleTypeValue } from "@/lib/vehicle";
 
 type Props = {
   appName: string;
@@ -66,7 +66,7 @@ export function OfflineView(props: Props) {
           typeLabel={props.typeLabel}
           types={props.types}
           initial={{
-            vehicleNumber: number ? tidyDisplayNumber(number).slice(0, 24) : "",
+            vehicleNumber: number ? withoutProvince(tidyDisplayNumber(number)).slice(0, 24) : "",
             customerName: "",
             phone: "",
             vehicleType: props.defaultType,
@@ -139,6 +139,8 @@ function LocalEdit({ number, types, typeLabel }: { number: string } & Props) {
           customerName: vehicle.customerName,
           phone: formatPhone(vehicle.phone),
           vehicleType: vehicle.vehicleType,
+          model: vehicle.model ?? "",
+          notes: vehicle.notes ?? "",
         }}
       />
     </>

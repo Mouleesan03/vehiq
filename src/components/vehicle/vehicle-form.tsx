@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -10,16 +10,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKeyboard } from "@/hooks/use-keyboard";
 import { saveVehicle } from "@/lib/outbox";
+import { modelSuggestions, useVehicleIndex } from "@/lib/vehicle-index";
 import { addRecent, updateRecent } from "@/lib/recent";
 import { cn, haptic } from "@/lib/utils";
-import { VEHICLE_TYPE_LABEL, type VehicleTypeValue } from "@/lib/vehicle";
+import { VEHICLE_TYPE_LABEL, type VehicleTypeValue, withoutProvince } from "@/lib/vehicle";
 import type { FieldErrors } from "@/lib/validation";
 import { TypeIcon } from "./type-icon";
 
 type Props = {
   mode: "create" | "edit";
   originalNumber?: string;
-  initial: { vehicleNumber: string; customerName: string; phone: string; vehicleType: VehicleTypeValue };
+  initial: {
+    vehicleNumber: string;
+    customerName: string;
+    phone: string;
+    vehicleType: VehicleTypeValue;
+    model?: string;
+    notes?: string;
+  };
   types: VehicleTypeValue[];
   typeLabel: string; // e.g. "Bike" or "Vehicle"
 };
@@ -27,7 +35,9 @@ type Props = {
 export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }: Props) {
   const router = useRouter();
   const kb = useKeyboard();
-  const [values, setValues] = useState(initial);
+  const [values, setValues] = useState({ model: "", notes: "", ...initial });
+  const index = useVehicleIndex();
+  const models = useMemo(() => modelSuggestions(index), [index]);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string>();
   const [existing, setExisting] = useState<string>();
@@ -73,7 +83,9 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
         <Input
           value={values.vehicleNumber}
           onChange={(e) => set("vehicleNumber", e.target.value.toUpperCase())}
-          placeholder="WP BAB-1234"
+          // "WP BAB-1234" -> "BAB-1234": the shop does not keep the province code.
+          onBlur={(e) => set("vehicleNumber", withoutProvince(e.target.value.toUpperCase().trim()))}
+          placeholder="BAB-1234"
           autoCapitalize="characters"
           autoCorrect="off"
           autoComplete="off"
@@ -92,6 +104,19 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
           Open existing record →
         </Link>
       )}
+
+      <Field label={`${typeLabel} model`} error={errors.model} hint="Pick one or type a new model">
+        <Input
+          value={values.model}
+          onChange={(e) => set("model", e.target.value)}
+          placeholder="e.g. Honda Dio"
+          autoCapitalize="words"
+          autoComplete="off"
+          enterKeyHint="next"
+          aria-invalid={!!errors.model}
+        />
+      </Field>
+      <ModelChips value={values.model} models={models} onPick={(m) => set("model", m)} />
 
       <Field label="Customer name" error={errors.customerName}>
         <Input
@@ -147,6 +172,17 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
         </Field>
       )}
 
+      <Field label="Notes (optional)" error={errors.notes}>
+        <textarea
+          value={values.notes}
+          onChange={(e) => set("notes", e.target.value)}
+          placeholder="e.g. Service every 3 months, prefers WhatsApp"
+          rows={3}
+          maxLength={500}
+          className="w-full resize-none rounded-2xl border border-border bg-surface px-4 py-3 text-[16px] outline-none placeholder:text-muted/70 focus:border-accent focus:shadow-[0_0_0_4px_var(--accent-soft)]"
+        />
+      </Field>
+
       {formError && <p className="text-center text-sm text-danger">{formError}</p>}
 
       <div
@@ -178,6 +214,39 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
         </Button>
       </div>
     </form>
+  );
+}
+
+/** Quick picks for the model field; typing a new name creates it (it shows here next time). */
+function ModelChips({ value, models, onPick }: { value: string; models: string[]; onPick: (m: string) => void }) {
+  const q = value.trim().toLowerCase();
+  const exact = models.some((m) => m.toLowerCase() === q);
+  const list = (q ? models.filter((m) => m.toLowerCase().includes(q)) : models).slice(0, 10);
+  if (exact && list.length <= 1) return null;
+  return (
+    <div className="no-scrollbar -mx-4 -mt-3 flex gap-2 overflow-x-auto px-4 pb-1">
+      {q && !exact && (
+        <span className="flex h-10 shrink-0 items-center rounded-full border border-dashed border-accent px-3.5 text-[14px] font-medium text-accent-ink">
+          + New: {value.trim()}
+        </span>
+      )}
+      {list.map((m) => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => {
+            haptic();
+            onPick(m);
+          }}
+          className={cn(
+            "pressable h-10 shrink-0 rounded-full border px-3.5 text-[14px] font-medium",
+            m.toLowerCase() === q ? "border-accent bg-accent-soft text-accent-ink" : "border-border bg-surface",
+          )}
+        >
+          {m}
+        </button>
+      ))}
+    </div>
   );
 }
 

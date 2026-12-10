@@ -5,6 +5,7 @@ import {
   normalizePhone,
   normalizeVehicleNumber,
   tidyDisplayNumber,
+  withoutProvince,
 } from "./vehicle";
 
 export const vehicleInputSchema = z.object({
@@ -13,6 +14,8 @@ export const vehicleInputSchema = z.object({
     .trim()
     .min(1, "Enter the vehicle number")
     .max(24, "That number looks too long")
+    // The shop records plates without the province code: "WP BAB-1234" -> "BAB-1234".
+    .transform((v) => withoutProvince(v))
     .transform((v, ctx) => {
       const normalized = normalizeVehicleNumber(v);
       if (!VEHICLE_NUMBER_RE.test(normalized)) {
@@ -40,6 +43,18 @@ export const vehicleInputSchema = z.object({
       return p;
     }),
   vehicleType: z.enum(VEHICLE_TYPES).optional(),
+  model: z
+    .string()
+    .trim()
+    .max(40, "Keep the model under 40 characters")
+    .transform((v) => v.replace(/\s+/g, " ") || null)
+    .optional(),
+  notes: z
+    .string()
+    .trim()
+    .max(500, "Keep notes under 500 characters")
+    .transform((v) => v || null)
+    .optional(),
 });
 
 export type VehicleInput = z.input<typeof vehicleInputSchema>;

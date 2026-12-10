@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { config } from "@/lib/config";
 import { shopTypeLabel } from "@/lib/labels";
-import { tidyDisplayNumber } from "@/lib/vehicle";
+import { tidyDisplayNumber, withoutProvince } from "@/lib/vehicle";
 import { VehicleForm } from "@/components/vehicle/vehicle-form";
 import { PageTitle } from "@/components/shell/page-title";
 
@@ -19,7 +19,7 @@ export default async function AddPage({ searchParams }: { searchParams: Promise<
         typeLabel={label}
         types={config.enabledVehicleTypes}
         initial={{
-          vehicleNumber: number ? tidyDisplayNumber(number).slice(0, 24) : "",
+          vehicleNumber: number ? withoutProvince(tidyDisplayNumber(number)).slice(0, 24) : "",
           customerName: "",
           phone: "",
           vehicleType: config.defaultVehicleType,

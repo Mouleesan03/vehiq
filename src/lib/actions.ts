@@ -49,6 +49,8 @@ function parse(input: VehicleInput) {
       customerName: r.data.customerName,
       phone: r.data.phone,
       vehicleType: type,
+      model: r.data.model ?? null,
+      notes: r.data.notes ?? null,
     },
   };
 }

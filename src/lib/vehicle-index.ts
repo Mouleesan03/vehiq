@@ -10,7 +10,7 @@ import { normalizeVehicleNumber, phoneSearchDigits, type VehicleDTO, type Vehicl
  */
 
 /** n number, d display, c customer, p phone, t type, a added (ms since epoch). */
-export type IndexEntry = { n: string; d: string; c: string; p: string; t: VehicleTypeValue; a?: number };
+export type IndexEntry = { n: string; d: string; c: string; p: string; t: VehicleTypeValue; m?: string; o?: string; a?: number };
 
 const KEY = "vehiq:index";
 const REFRESH_MS = 15_000;
@@ -87,6 +87,8 @@ export const toEntry = (v: VehicleDTO): IndexEntry => ({
   c: v.customerName,
   p: v.phone,
   t: v.vehicleType,
+  m: v.model || undefined,
+  o: v.notes || undefined,
 });
 
 export const toDTO = (e: IndexEntry): VehicleDTO => ({
@@ -95,6 +97,8 @@ export const toDTO = (e: IndexEntry): VehicleDTO => ({
   customerName: e.c,
   phone: e.p,
   vehicleType: e.t,
+  model: e.m ?? null,
+  notes: e.o ?? null,
 });
 
 /** Add or replace one vehicle (after viewing, adding or editing it). */
@@ -158,6 +162,7 @@ export function searchIndex(list: IndexEntry[], raw: string, limit = 40): Vehicl
       if (p.startsWith(digits)) s = Math.min(s, 3);
       else if (digits.length >= 3 && p.includes(digits)) s = Math.min(s, 6);
     }
+    if (q.length >= 2 && e.m?.toLowerCase().includes(q)) s = Math.min(s, 6);
     const name = e.c.toLowerCase();
     if (name.startsWith(q)) s = Math.min(s, 3);
     else if (name.includes(" " + q)) s = Math.min(s, 4);
@@ -166,4 +171,42 @@ export function searchIndex(list: IndexEntry[], raw: string, limit = 40): Vehicl
   }
   scored.sort((a, b) => a.s - b.s || a.e.d.localeCompare(b.e.d));
   return scored.slice(0, limit).map((x) => toDTO(x.e));
+}
+
+const DEFAULT_MODELS = [
+  "Honda Dio",
+  "TVS Scooty Pep",
+  "Bajaj Pulsar",
+  "Bajaj CT 100",
+  "Bajaj Platina",
+  "Bajaj Discover",
+  "Honda Hornet",
+  "Honda CB Shine",
+  "Honda Activa",
+  "Yamaha FZ",
+  "Yamaha Ray ZR",
+  "Yamaha Fascino",
+  "TVS Apache",
+  "TVS Ntorq",
+  "TVS Wego",
+  "TVS Metro",
+  "Hero Pleasure",
+  "Hero Splendor",
+  "Hero Maestro",
+  "Suzuki Gixxer",
+];
+
+/** Models for the picker: the shop's own (most used first), then common ones. */
+export function modelSuggestions(list: IndexEntry[] | null): string[] {
+  const counts = new Map<string, { name: string; n: number }>();
+  for (const e of list ?? []) {
+    if (!e.m) continue;
+    const k = e.m.toLowerCase();
+    const c = counts.get(k);
+    if (c) c.n++;
+    else counts.set(k, { name: e.m, n: 1 });
+  }
+  const own = [...counts.values()].sort((a, b) => b.n - a.n).map((c) => c.name);
+  const seen = new Set(own.map((m) => m.toLowerCase()));
+  return [...own, ...DEFAULT_MODELS.filter((m) => !seen.has(m.toLowerCase()))];
 }

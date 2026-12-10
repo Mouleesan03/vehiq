@@ -28,6 +28,10 @@ model Vehicle {
   customerName  String
   /// Stored as +947XXXXXXXX
   phone         String
+  /// Bike model / brand, e.g. "Honda Dio". Free text; the form suggests ones used before.
+  model         String?
+  /// Free notes about the customer or bike.
+  notes         String?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 

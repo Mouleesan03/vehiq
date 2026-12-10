@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarDays, ChevronDown } from "lucide-react";
+import { BarChart3, CalendarDays, ChevronDown, Download } from "lucide-react";
 import { VehicleCard } from "@/components/vehicle/vehicle-card";
 import { refreshIndex, toDTO, useVehicleIndex, type IndexEntry } from "@/lib/vehicle-index";
 import { cn, haptic } from "@/lib/utils";
@@ -105,9 +105,17 @@ export function ReportView() {
 
   return (
     <div className="px-4 pt-1">
-      <h1 className="flex items-center gap-2 px-1 text-2xl font-semibold tracking-tight">
-        <BarChart3 className="size-6 text-accent-ink" /> Report
-      </h1>
+      <div className="flex items-center justify-between">
+        <h1 className="flex items-center gap-2 px-1 text-2xl font-semibold tracking-tight">
+          <BarChart3 className="size-6 text-accent-ink" /> Report
+        </h1>
+        <button
+          onClick={() => exportCsv(index)}
+          className="pressable flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium"
+        >
+          <Download className="size-4" /> Export
+        </button>
+      </div>
 
       <section className="mt-4 rounded-3xl border border-border bg-surface p-5 shadow-soft">
         <p className="text-[13px] font-semibold tracking-wide text-muted uppercase">Total vehicles</p>
@@ -217,4 +225,22 @@ function Stat({ label, value }: { label: string; value: number }) {
       <p className="text-[12px] text-muted">{label}</p>
     </div>
   );
+}
+
+/** Download every customer as a CSV file (opens in Excel / Google Sheets). */
+function exportCsv(list: IndexEntry[]) {
+  haptic();
+  const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+  const rows = [...list]
+    .sort((a, b) => a.c.localeCompare(b.c))
+    .map((e) =>
+      [e.d, e.c, e.p, e.m ?? "", e.o ?? "", e.a ? new Date(e.a).toLocaleDateString("en-CA") : ""].map(cell).join(","),
+    );
+  const csv = ["Bike number,Customer,Phone,Model,Notes,Added", ...rows].join("\r\n");
+  const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `customers-${new Date().toLocaleDateString("en-CA")}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
