@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import QRCode from "qrcode";
-import { ChevronLeft, CloudOff, MessageCircle, Pencil, Phone, Printer, StickyNote, Trash2 } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { toast } from "sonner";
+import { CalendarDays, ChevronLeft, CloudOff, Copy, MessageCircle, MessageSquare, Pencil, Phone, StickyNote, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plate } from "@/components/vehicle/plate";
 import { TypeIcon } from "@/components/vehicle/type-icon";
@@ -14,7 +13,7 @@ import { useOutbox } from "@/lib/outbox";
 import { addRecent } from "@/lib/recent";
 import { removeFromIndex, toDTO, useVehicleIndex } from "@/lib/vehicle-index";
 import { VEHICLE_TYPE_LABEL, formatPhone, normalizeVehicleNumber, whatsappLink, type VehicleDTO } from "@/lib/vehicle";
-import { cn } from "@/lib/utils";
+import { cn, haptic } from "@/lib/utils";
 
 /** The newest details this phone has for a number: queued change first, then the saved list. */
 export function useLocalVehicle(number: string): {
@@ -109,40 +108,46 @@ function DetailsSkeleton() {
   );
 }
 
-function useQrSvg(vehicleNumber: string) {
-  const [svg, setSvg] = useState("");
-  useEffect(() => {
-    QRCode.toString(`${location.origin}/v/${encodeURIComponent(vehicleNumber)}`, {
-      type: "svg",
-      margin: 0,
-      errorCorrectionLevel: "M",
-      color: { dark: "#000000", light: "#ffffff" },
-    })
-      .then(setSvg)
-      .catch(() => {});
-  }, [vehicleNumber]);
-  return svg;
-}
-
 export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pending: boolean; shopName?: string }) {
   const [del, setDel] = useState<VehicleDTO | null>(null);
   const enc = encodeURIComponent(v.vehicleNumber);
-  const qr = useQrSvg(v.vehicleNumber);
+  const copyPhone = async () => {
+    haptic();
+    try {
+      await navigator.clipboard.writeText(formatPhone(v.phone).replace(/\s/g, ""));
+      toast.success("Number copied");
+    } catch {
+      toast.error("Couldn't copy");
+    }
+  };
   return (
     <div className="px-4">
-      <div className="flex h-12 items-center">
-        <Link href="/" aria-label="Back" className="pressable -ml-2 flex size-11 items-center justify-center rounded-2xl">
-          <ChevronLeft className="size-6" />
+      {/* Top bar: big back target, edit within thumb reach */}
+      <div className="flex h-14 items-center justify-between">
+        <Link
+          href="/"
+          aria-label="Back"
+          className="pressable -ml-2 flex h-12 items-center gap-0.5 rounded-2xl pr-3 pl-1 text-[16px] font-medium text-accent-ink"
+        >
+          <ChevronLeft className="size-6" /> Back
+        </Link>
+        <Link
+          href={`/v/${enc}/edit`}
+          className="pressable flex h-11 items-center gap-1.5 rounded-full bg-surface-2 px-4 text-[15px] font-semibold"
+        >
+          <Pencil className="size-4" /> Edit
         </Link>
       </div>
-      <section className="flex flex-col items-center pt-1 text-center">
-        <Plate number={v.displayNumber} size="lg" />
-        <p className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-[13px] font-semibold text-accent-ink">
-          <TypeIcon type={v.vehicleType} className="size-4" />
-          {v.model || VEHICLE_TYPE_LABEL[v.vehicleType]}
-        </p>
-        <h1 className="mt-5 text-[26px] leading-tight font-semibold tracking-tight">{v.customerName}</h1>
-        <p className="mt-1 font-mono text-[17px] text-muted">{formatPhone(v.phone)}</p>
+
+      {/* Who + which bike */}
+      <section className="flex flex-col items-center pt-2 text-center">
+        <span className="flex size-20 items-center justify-center rounded-full bg-accent-soft text-[28px] font-bold text-accent-ink">
+          {initials(v.customerName) || "?"}
+        </span>
+        <h1 className="mt-3 text-[26px] leading-tight font-semibold tracking-tight">{v.customerName}</h1>
+        <div className="mt-3">
+          <Plate number={v.displayNumber} size="md" />
+        </div>
         {pending && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-[13px] font-medium text-amber-600 dark:text-amber-400">
             <CloudOff className="size-4" /> Saved on this phone — not synced yet
@@ -150,61 +155,125 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
         )}
       </section>
 
-      <div className="mt-6 grid grid-cols-2 gap-2.5">
-        <a href={`tel:${v.phone}`} className={cn(buttonVariants({ size: "lg" }), "h-16 text-[17px]")}>
-          <Phone /> Call
-        </a>
-        <a
+      {/* Big, thumb-sized actions like the phone's contact screen */}
+      <div className="mt-6 grid grid-cols-3 gap-2.5">
+        <ActionButton href={`tel:${v.phone}`} label="Call" className="bg-accent text-accent-fg">
+          <Phone className="size-6" />
+        </ActionButton>
+        <ActionButton
           href={whatsappLink(v.phone)}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={cn(buttonVariants({ size: "lg" }), "h-16 bg-[#25D366] text-[17px] text-[#06210f] shadow-none")}
+          external
+          label="WhatsApp"
+          className="bg-[#25D366] text-[#06210f]"
         >
-          <MessageCircle /> WhatsApp
-        </a>
+          <MessageCircle className="size-6" />
+        </ActionButton>
+        <ActionButton href={`sms:${v.phone}`} label="Message" className="bg-surface-2 text-fg">
+          <MessageSquare className="size-6" />
+        </ActionButton>
       </div>
 
-      {v.notes && (
-        <section className="mt-6 rounded-3xl border border-border bg-surface p-4 shadow-soft">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold tracking-wide text-muted uppercase">
-            <StickyNote className="size-4" /> Notes
-          </p>
-          <p className="mt-1.5 text-[15px] whitespace-pre-wrap">{v.notes}</p>
-        </section>
-      )}
-
-      <section className="mt-6 flex items-center gap-4 rounded-3xl border border-border bg-surface p-4 shadow-soft">
-        <div
-          className="size-28 shrink-0 rounded-2xl bg-white p-2.5 [&_svg]:size-full"
-          aria-label={`QR code for ${v.displayNumber}`}
-          role="img"
-          dangerouslySetInnerHTML={{ __html: qr }}
-        />
-        <div className="min-w-0 flex-1">
-          <p className="text-[15px] font-semibold">QR sticker</p>
-          <p className="mt-0.5 text-[13px] text-muted">
-            Stick it on the {VEHICLE_TYPE_LABEL[v.vehicleType].toLowerCase()}. Scan to open this page.
-          </p>
-          <Link href={`/sticker/${enc}`} className={cn(buttonVariants({ variant: "secondary", size: "sm" }), "mt-3")}>
-            <Printer className="!size-4" /> Print sticker
-          </Link>
+      {/* Details */}
+      <section className="mt-5 divide-y divide-border overflow-hidden rounded-3xl border border-border bg-surface shadow-soft">
+        <div className="flex items-center pr-2">
+          <a href={`tel:${v.phone}`} className="pressable flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4">
+            <Phone className="size-5 shrink-0 text-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[12px] font-medium text-muted">Mobile</span>
+              <span className="block font-mono text-[18px] font-semibold tracking-wide">{formatPhone(v.phone)}</span>
+            </span>
+          </a>
+          <button
+            type="button"
+            onClick={copyPhone}
+            aria-label="Copy number"
+            className="pressable flex size-11 items-center justify-center rounded-full text-muted"
+          >
+            <Copy className="size-5" />
+          </button>
         </div>
+        <InfoRow icon={<TypeIcon type={v.vehicleType} className="size-5" />} label={`${VEHICLE_TYPE_LABEL[v.vehicleType]} model`}>
+          {v.model || <span className="text-muted">Not added</span>}
+        </InfoRow>
+        {v.addedAt ? (
+          <InfoRow icon={<CalendarDays className="size-5" />} label="Customer since">
+            {new Date(v.addedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+          </InfoRow>
+        ) : null}
+        <Link href={`/v/${enc}/edit`} className="pressable block">
+          <InfoRow icon={<StickyNote className="size-5" />} label="Notes">
+            {v.notes ? (
+              <span className="whitespace-pre-wrap">{v.notes}</span>
+            ) : (
+              <span className="text-accent-ink">+ Add a note</span>
+            )}
+          </InfoRow>
+        </Link>
       </section>
 
-      <div className="mt-6 grid grid-cols-2 gap-2.5">
-        <Link href={`/v/${enc}/edit`} className={cn(buttonVariants({ variant: "secondary", size: "lg" }))}>
-          <Pencil /> Edit
-        </Link>
-        <Button variant="danger-soft" size="lg" onClick={() => setDel(v)}>
-          <Trash2 /> Delete
-        </Button>
-      </div>
-      {shopName && <p className="mt-6 text-center text-xs text-muted">{shopName}</p>}
+      {/* Delete kept small and apart so it isn't tapped by mistake */}
+      <button
+        type="button"
+        onClick={() => setDel(v)}
+        className="pressable mx-auto mt-8 flex h-11 items-center gap-1.5 rounded-full px-4 text-[15px] font-medium text-danger"
+      >
+        <Trash2 className="size-4" /> Delete this {VEHICLE_TYPE_LABEL[v.vehicleType].toLowerCase()}
+      </button>
+      {shopName && <p className="mt-4 text-center text-xs text-muted">{shopName}</p>}
       <DeleteSheet
         target={del}
         onClose={() => setDel(null)}
         afterDelete={() => (navigator.onLine ? history.back() : window.location.replace("/"))}
       />
+    </div>
+  );
+}
+
+const initials = (name: string) =>
+  name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w.charAt(0).toUpperCase())
+    .join("");
+
+function ActionButton({
+  href,
+  label,
+  external,
+  className,
+  children,
+}: {
+  href: string;
+  label: string;
+  external?: boolean;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <a
+      href={href}
+      onClick={() => haptic()}
+      {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+      className={cn(
+        "pressable flex h-[76px] flex-col items-center justify-center gap-1 rounded-2xl text-[14px] font-semibold",
+        className,
+      )}
+    >
+      {children}
+      {label}
+    </a>
+  );
+}
+
+function InfoRow({ icon, label, children }: { icon: React.ReactNode; label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-start gap-3 px-4 py-3.5">
+      <span className="mt-0.5 shrink-0 text-muted">{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[12px] font-medium text-muted">{label}</span>
+        <span className="block text-[16px]">{children}</span>
+      </span>
     </div>
   );
 }

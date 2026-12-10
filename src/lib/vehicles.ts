@@ -12,6 +12,7 @@ export function toDTO(v: Vehicle): VehicleDTO {
     phone: v.phone,
     model: v.model,
     notes: v.notes,
+    addedAt: v.createdAt.getTime(),
   };
 }
 

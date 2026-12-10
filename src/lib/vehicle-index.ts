@@ -99,6 +99,7 @@ export const toDTO = (e: IndexEntry): VehicleDTO => ({
   vehicleType: e.t,
   model: e.m ?? null,
   notes: e.o ?? null,
+  addedAt: e.a,
 });
 
 /** Add or replace one vehicle (after viewing, adding or editing it). */

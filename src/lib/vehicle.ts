@@ -93,6 +93,8 @@ export type VehicleDTO = {
   phone: string;
   model?: string | null;
   notes?: string | null;
+  /** When it was first saved (ms). */
+  addedAt?: number;
 };
 
 const PROVINCE_CODES = ["WP", "CP", "SP", "NP", "EP", "NW", "NC", "UP", "SG"];
