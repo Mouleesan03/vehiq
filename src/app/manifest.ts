@@ -15,14 +15,14 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#07080b",
     categories: ["business", "productivity"],
     icons: [
-      { src: "/icons/icon-192.png?v=vq1", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png?v=vq1", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/maskable-192.png?v=vq1", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/icons/maskable-512.png?v=vq1", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/icon-192.png?v=brand1", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/icon-512.png?v=brand1", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/maskable-192.png?v=brand1", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icons/maskable-512.png?v=brand1", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "Scan", url: "/scan", icons: [{ src: "/icons/icon-192.png?v=vq1", sizes: "192x192" }] },
-      { name: "Add vehicle", url: "/add", icons: [{ src: "/icons/icon-192.png?v=vq1", sizes: "192x192" }] },
+      { name: "Scan", url: "/scan", icons: [{ src: "/icons/icon-192.png?v=brand1", sizes: "192x192" }] },
+      { name: "Add vehicle", url: "/add", icons: [{ src: "/icons/icon-192.png?v=brand1", sizes: "192x192" }] },
     ],
   };
 }

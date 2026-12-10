@@ -8,7 +8,7 @@ export function LogoMark({ className }: { className?: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src="/icons/logo.svg?v=vq1"
+      src="/icons/logo.svg?v=brand1"
       alt=""
       aria-hidden
       draggable={false}

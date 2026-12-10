@@ -3,7 +3,8 @@
  * Runs automatically before `next build`; run by hand with `npm run icons`.
  *
  * Env:
- *   ICON_STYLE  "vq" (default): V + Q monogram, lime on dark green
+ *   ICON_STYLE  "brand" (default): the owner's artwork in scripts/brand/vq.svg
+ *               "vq": V + Q monogram, lime on dark green
  *               "gear": a gear with the app's initial
  *               "vehiq": the Vehiq "V" with scanner corners
  *   ICON_TEXT   1–2 characters inside the gear (default: first letter of APP_NAME → "V")
@@ -37,8 +38,9 @@ const c2 = mix(accent, "#22d3ee", 0.45);
 const navyTop = mix(c1, "#0b0d18", 0.78);
 
 // ── Style + text ─────────────────────────────────────────────────────
-const styleEnv = (process.env.ICON_STYLE ?? "vq").trim().toLowerCase();
-const style: "vq" | "gear" | "vehiq" = styleEnv === "vehiq" || styleEnv === "gear" ? styleEnv : "vq";
+const styleEnv = (process.env.ICON_STYLE ?? "brand").trim().toLowerCase();
+const style: "brand" | "vq" | "gear" | "vehiq" =
+  styleEnv === "vehiq" || styleEnv === "gear" || styleEnv === "vq" ? styleEnv : "brand";
 const appInitial = (process.env.APP_NAME ?? "Vehiq").trim().match(/[\p{L}\p{N}]/u)?.[0] ?? "V";
 const iconText = ((process.env.ICON_TEXT ?? "").trim() || appInitial).toUpperCase().slice(0, 2);
 
@@ -168,8 +170,41 @@ function vqIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number })
 </svg>`;
 }
 
+// ── Owner's artwork (scripts/brand/vq.svg) ──────────────────────────
+/**
+ * The source file is a rounded tile with a thin white frame. We keep its gradient and
+ * letters, drop the frame, and redraw the tile so every icon size (rounded, square,
+ * Android maskable) is clean.
+ */
+function brandParts() {
+  const src = readFileSync(path.join(process.cwd(), "scripts/brand/vq.svg"), "utf8");
+  const grad = src.match(/<linearGradient[\s\S]*?<\/linearGradient>/)?.[0];
+  const paths = [...src.matchAll(/<path class="(cls-\d)" d="([^"]+)"\/>/g)];
+  if (!grad || paths.length < 4) throw new Error("scripts/brand/vq.svg: unexpected format");
+  const fill: Record<string, string> = { "cls-2": "#ffffff", "cls-3": "#f5f3ff" };
+  // paths[0] = white frame, paths[1] = gradient tile; the rest are the letters.
+  const letters = paths
+    .slice(2)
+    .map(([, cls, d]) => `<path d="${d}" fill="${fill[cls] ?? "#ffffff"}"/>`)
+    .join("");
+  // Tile box inside the frame (source units).
+  return { grad: grad.replace('id="linear-gradient"', 'id="brandbg"'), letters, x: 7.6, y: 7.6, size: 422 };
+}
+
+function brandIconSvg({ rounded, scale = 1, radius = 0.2 }: { rounded: boolean; scale?: number; radius?: number }) {
+  const b = brandParts();
+  const cx = b.x + b.size / 2;
+  const cy = b.y + b.size / 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${b.x} ${b.y} ${b.size} ${b.size}">
+  <defs>${b.grad}</defs>
+  <rect x="${b.x}" y="${b.y}" width="${b.size}" height="${b.size}" rx="${rounded ? b.size * radius : 0}" fill="url(#brandbg)"/>
+  <g transform="translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})">${b.letters}</g>
+</svg>`;
+}
+
 /** `scale` < 1 keeps the mark inside Android's maskable safe zone. */
 function appIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }) {
+  if (style === "brand") return brandIconSvg({ rounded, scale });
   if (style === "vq") return vqIconSvg({ rounded, scale });
   const off = (512 * (1 - scale)) / 2;
   const mark = style === "gear" ? gearMark() : vehiqMark();
@@ -182,6 +217,7 @@ function appIconSvg({ rounded, scale = 1 }: { rounded: boolean; scale?: number }
 
 /** Favicon (16–48 px): no background detail, just the bold shape. */
 function faviconSvg() {
+  if (style === "brand") return brandIconSvg({ rounded: true, scale: 1.08, radius: 0.22 });
   // Tiny sizes: same mark, solid background, slightly bigger in the frame.
   if (style === "vq") {
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
