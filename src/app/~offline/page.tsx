@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { config } from "@/lib/config";
 import { shopTypeLabel } from "@/lib/labels";
-import { autoLockMs } from "@/lib/session";
+import { lockSetting } from "@/lib/session";
 import { OfflineView } from "./offline-view";
 
 export const metadata: Metadata = { title: "Offline" };
@@ -15,7 +15,7 @@ export default function OfflinePage() {
     <OfflineView
       appName={config.appName}
       shopName={config.shopName}
-      idleMs={autoLockMs()}
+      idleMs={lockSetting()}
       types={config.enabledVehicleTypes}
       defaultType={config.defaultVehicleType}
       typeLabel={shopTypeLabel()}

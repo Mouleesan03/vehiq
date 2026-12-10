@@ -3,37 +3,48 @@
 import Link from "next/link";
 import { useState } from "react";
 import { animate, motion, useMotionValue } from "framer-motion";
-import { ChevronRight, Trash2 } from "lucide-react";
+import { Phone, Trash2 } from "lucide-react";
 import { formatPhone, type VehicleDTO } from "@/lib/vehicle";
 import { haptic } from "@/lib/utils";
 import { TypeIcon } from "./type-icon";
 
 export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }) {
   return (
-    <Link
-      href={`/v/${encodeURIComponent(v.vehicleNumber)}`}
-      onClick={() => haptic()}
-      draggable={false}
-      className="pressable flex items-center gap-3 rounded-2xl border border-border bg-surface p-4 shadow-soft"
-    >
-      <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
-        <TypeIcon type={v.vehicleType} className="size-[22px]" />
-      </div>
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-2 truncate font-mono text-[19px] leading-tight font-bold tracking-wide">
-          {v.displayNumber}
-          {pending && (
-            <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-normal text-amber-600 dark:text-amber-400">
-              Not synced
-            </span>
-          )}
-        </p>
-        <p className="mt-0.5 truncate text-[13px] text-muted">
-          {v.customerName} · {formatPhone(v.phone)}
-        </p>
-      </div>
-      <ChevronRight className="size-5 shrink-0 text-muted/50" />
-    </Link>
+    <div className="flex items-center rounded-2xl border border-border bg-surface shadow-soft">
+      <Link
+        href={`/v/${encodeURIComponent(v.vehicleNumber)}`}
+        onClick={() => haptic()}
+        draggable={false}
+        className="pressable flex min-w-0 flex-1 items-center gap-3 py-4 pl-4"
+      >
+        <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-accent-soft text-accent-ink">
+          <TypeIcon type={v.vehicleType} className="size-[22px]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="flex items-center gap-2 truncate font-mono text-[19px] leading-tight font-bold tracking-wide">
+            {v.displayNumber}
+            {pending && (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-normal text-amber-600 dark:text-amber-400">
+                Not synced
+              </span>
+            )}
+          </p>
+          <p className="mt-0.5 truncate text-[13px] text-muted">
+            {v.customerName} · {formatPhone(v.phone)}
+          </p>
+        </div>
+      </Link>
+      {/* Opens the phone's dialer with the number, like tapping a contact. */}
+      <a
+        href={`tel:${v.phone}`}
+        onClick={() => haptic()}
+        draggable={false}
+        aria-label={`Call ${v.customerName}`}
+        className="pressable mx-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
+      >
+        <Phone className="size-5" />
+      </a>
+    </div>
   );
 }
 

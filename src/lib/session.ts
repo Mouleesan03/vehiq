@@ -8,7 +8,30 @@ export const SESSION_MAX_AGE = 60 * 60 * 24 * 90; // 90 days absolute
 /** Re-sign the session at most this often while the owner is active. */
 export const REFRESH_AFTER_MS = 60 * 1000;
 
-/** Idle time before the app locks (AUTO_LOCK_MINUTES, default 30; 0 = never). */
+/** Lock setting value for "ask the PIN once per day". */
+export const DAILY_LOCK = -1;
+
+/**
+ * How the app locks. LOCK_MODE="daily" (default): the PIN is asked once a day and the
+ * app stays open until the date changes. LOCK_MODE="idle": lock after AUTO_LOCK_MINUTES
+ * without use. Returned as one number for the pages: DAILY_LOCK, idle ms, or 0 (never).
+ */
+export function lockSetting(): number {
+  const mode = (process.env.LOCK_MODE ?? "daily").trim().toLowerCase();
+  return mode === "idle" ? autoLockMs() : DAILY_LOCK;
+}
+
+/** Calendar day in the shop's time zone (APP_TIMEZONE, default Asia/Colombo). */
+export function shopDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: process.env.APP_TIMEZONE || "Asia/Colombo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(ms);
+}
+
+/** Idle time before the app locks in "idle" mode (AUTO_LOCK_MINUTES, default 30; 0 = never). */
 export function autoLockMs(): number {
   const raw = process.env.AUTO_LOCK_MINUTES;
   const m = raw === undefined || raw.trim() === "" ? 30 : Number(raw);
@@ -82,8 +105,9 @@ export async function readSession(token: string | undefined): Promise<SessionSta
       return { ok: false, reason: "none" };
     }
     if (typeof p.seen !== "number") return { ok: false, reason: "idle" };
-    const idle = autoLockMs();
-    if (idle && Date.now() - p.seen > idle) return { ok: false, reason: "idle" };
+    const lock = lockSetting();
+    if (lock === DAILY_LOCK && shopDay(p.iat * 1000) !== shopDay(Date.now())) return { ok: false, reason: "idle" };
+    if (lock > 0 && Date.now() - p.seen > lock) return { ok: false, reason: "idle" };
     return { ok: true, iat: p.iat, seen: p.seen };
   } catch {
     return { ok: false, reason: "none" };
@@ -105,11 +129,13 @@ type CookieSpec = {
 };
 
 /** Both cookies for a freshly signed token (session + readable activity stamp). */
-export function sessionCookies(token: string): CookieSpec[] {
+export function sessionCookies(token: string, iat?: number): CookieSpec[] {
+  // Daily mode: the readable stamp is the sign-in time (pages lock when the date changes).
+  const stamp = lockSetting() === DAILY_LOCK && iat ? iat * 1000 : Date.now();
   const base = { secure: process.env.NODE_ENV === "production", sameSite: "lax" as const, path: "/", maxAge: SESSION_MAX_AGE };
   return [
     { name: SESSION_COOKIE, value: token, httpOnly: true, ...base },
-    { name: ACTIVE_COOKIE, value: String(Date.now()), httpOnly: false, ...base },
+    { name: ACTIVE_COOKIE, value: String(stamp), httpOnly: false, ...base },
   ];
 }
 

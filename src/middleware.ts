@@ -31,7 +31,7 @@ export async function middleware(req: NextRequest) {
     // Sliding idle timer: every request while active pushes the auto-lock back.
     if (Date.now() - session.seen > REFRESH_AFTER_MS) {
       const token = await createSessionToken({ iat: session.iat });
-      for (const c of sessionCookies(token)) res.cookies.set(c);
+      for (const c of sessionCookies(token, session.iat)) res.cookies.set(c);
     }
     return res;
   }

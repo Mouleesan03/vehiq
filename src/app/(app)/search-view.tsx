@@ -14,6 +14,7 @@ import { clearRecent, useRecent } from "@/lib/recent";
 import { searchIndex, useVehicleIndex } from "@/lib/vehicle-index";
 import { useOutbox } from "@/lib/outbox";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
+import { ContactList } from "@/components/vehicle/contact-list";
 import { cn } from "@/lib/utils";
 import {
   normalizeVehicleNumber,
@@ -127,7 +128,16 @@ export function SearchView() {
         {!term ? (
           <>
             {index && <TotalStrip total={index.length} today={index.filter((e) => (e.a ?? 0) >= startOfToday()).length} />}
-            <RecentList recent={recent} />
+            {index?.length ? (
+              <>
+                {recent.length > 0 && <RecentList recent={recent.slice(0, 3)} />}
+                <div className="mt-6">
+                  <ContactList entries={index} />
+                </div>
+              </>
+            ) : (
+              <RecentList recent={recent} />
+            )}
           </>
         ) : status === "loading" ? (
           <div className="space-y-2.5">

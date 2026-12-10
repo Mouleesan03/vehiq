@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { config } from "@/lib/config";
-import { autoLockMs, safeNext } from "@/lib/session";
+import { DAILY_LOCK, lockSetting, safeNext } from "@/lib/session";
 import { LogoMark } from "@/components/logo";
 import { LoginForm } from "./login-form";
 
@@ -12,7 +12,9 @@ export default async function LoginPage({
   searchParams: Promise<{ next?: string; locked?: string }>;
 }) {
   const { next, locked } = await searchParams;
-  const mins = Math.round(autoLockMs() / 60000);
+  const lock = lockSetting();
+  const notice =
+    locked !== "1" ? undefined : lock === DAILY_LOCK ? "New day — enter your PIN" : lock > 0 ? `Locked after ${Math.round(lock / 60000)} min without use` : undefined;
   return (
     <main className="relative mx-auto flex min-h-dvh max-w-[480px] flex-col px-6 pt-[calc(env(safe-area-inset-top)+7vh)] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <div
@@ -26,7 +28,7 @@ export default async function LoginPage({
       </div>
       <LoginForm
         next={safeNext(next)}
-        lockedNotice={locked === "1" && mins > 0 ? `Locked after ${mins} min without use` : undefined}
+        lockedNotice={notice}
       />
     </main>
   );

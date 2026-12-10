@@ -5,10 +5,10 @@ import { OfflineBanner } from "@/components/shell/offline-banner";
 import { InstallPrompt } from "@/components/shell/install-prompt";
 import { AutoLock } from "@/components/shell/auto-lock";
 import { autoLockScript } from "@/lib/auto-lock-script";
-import { autoLockMs } from "@/lib/session";
+import { lockSetting } from "@/lib/session";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  const idleMs = autoLockMs();
+  const idleMs = lockSetting();
   return (
     <div className="mx-auto flex min-h-dvh max-w-[480px] flex-col">
       {/* Locks before paint if the app sat unused (also for pages served from the offline cache). */}

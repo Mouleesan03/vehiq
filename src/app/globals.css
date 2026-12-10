@@ -100,10 +100,13 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
   }
-  html,
-  body {
+  /* Let the page itself scroll. "overflow-x: hidden" on both html and body turns body into
+     its own scroll box, which on some Android phones stops touch scrolling: use clip instead. */
+  html {
     overscroll-behavior-y: none;
-    overflow-x: hidden;
+  }
+  body {
+    overflow-x: clip;
   }
   body {
     min-height: 100dvh;
