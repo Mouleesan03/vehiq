@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { BarChart3, CalendarDays, ChevronDown, Download } from "lucide-react";
+import { BarChart3, Bike, CalendarDays, ChevronDown, Download } from "lucide-react";
 import { VehicleCard } from "@/components/vehicle/vehicle-card";
 import { refreshIndex, toDTO, useVehicleIndex, type IndexEntry } from "@/lib/vehicle-index";
 import { cn, haptic } from "@/lib/utils";
@@ -18,6 +18,9 @@ const startOfDay = (ms: number) => {
   return d.getTime();
 };
 const DAY = 24 * 3600 * 1000;
+
+/** Same model however it was typed ("honda dio" = "Honda Dio"). */
+const modelKey = (m?: string) => (m ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 
 function dayLabel(key: string, today: string, yesterday: string) {
   if (key === today) return "Today";
@@ -36,6 +39,8 @@ export function ReportView() {
   const index = useVehicleIndex();
   const [range, setRange] = useState<Range>("30");
   const [open, setOpen] = useState<string | null>(null);
+  // Bike model filter: null = all models, "" = bikes with no model saved.
+  const [model, setModel] = useState<string | null>(null);
 
   useEffect(() => {
     void refreshIndex(true); // make sure "added" dates are current
@@ -45,8 +50,27 @@ export function ReportView() {
   const today = dayKey(now);
   const yesterday = dayKey(now - DAY);
 
+  // Every model in the shop with how many bikes, most common first.
+  const models = useMemo(() => {
+    const counts = new Map<string, { label: string; n: number }>();
+    for (const e of index ?? []) {
+      const key = modelKey(e.m);
+      const c = counts.get(key);
+      if (c) c.n++;
+      else counts.set(key, { label: e.m?.trim() || "No model", n: 1 });
+    }
+    return [...counts.entries()]
+      .map(([key, v]) => ({ key, ...v }))
+      .sort((a, b) => (a.key === "" ? 1 : b.key === "" ? -1 : b.n - a.n || a.label.localeCompare(b.label)));
+  }, [index]);
+
+  const filtered = useMemo(
+    () => (model === null ? (index ?? []) : (index ?? []).filter((e) => modelKey(e.m) === model)),
+    [index, model],
+  );
+
   const stats = useMemo(() => {
-    const list = index ?? [];
+    const list = filtered;
     const t0 = startOfDay(now);
     const weekStart = t0 - 6 * DAY;
     const month = new Date(now);
@@ -72,7 +96,7 @@ export function ReportView() {
       byDay,
       undated,
     };
-  }, [index, now]);
+  }, [filtered, now]);
 
   // Bars for the last 14 days.
   const bars = useMemo(() => {
@@ -110,15 +134,48 @@ export function ReportView() {
           <BarChart3 className="size-6 text-accent-ink" /> Report
         </h1>
         <button
-          onClick={() => exportCsv(index)}
+          onClick={() => exportCsv(filtered, model === null ? undefined : models.find((m) => m.key === model)?.label)}
           className="pressable flex h-10 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-[14px] font-medium"
         >
           <Download className="size-4" /> Export
         </button>
       </div>
 
+      {models.length > 0 && (
+        <div className="mt-4">
+          <p className="flex items-center gap-1.5 px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
+            <Bike className="size-4" /> Bike model
+          </p>
+          <div className="no-scrollbar -mx-4 mt-2 flex gap-2 overflow-x-auto px-4 pb-1">
+            {[{ key: null as string | null, label: "All", n: index.length }, ...models].map((m) => {
+              const on = model === m.key;
+              return (
+                <button
+                  key={m.key ?? "all"}
+                  onClick={() => {
+                    haptic();
+                    setModel(m.key);
+                    setOpen(null);
+                  }}
+                  aria-pressed={on}
+                  className={cn(
+                    "pressable flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] font-medium whitespace-nowrap",
+                    on ? "border-accent bg-accent text-accent-fg" : "border-border bg-surface text-fg",
+                  )}
+                >
+                  {m.label}
+                  <span className={cn("text-[12px] font-bold tabular-nums", on ? "opacity-80" : "text-muted")}>{m.n}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <section className="mt-4 rounded-3xl border border-border bg-surface p-5 shadow-soft">
-        <p className="text-[13px] font-semibold tracking-wide text-muted uppercase">Total vehicles</p>
+        <p className="text-[13px] font-semibold tracking-wide text-muted uppercase">
+          {model === null ? "Total vehicles" : models.find((m) => m.key === model)?.label ?? "Total vehicles"}
+        </p>
         <p className="mt-1 text-5xl font-bold tracking-tight tabular-nums">{stats.total}</p>
         <div className="mt-4 grid grid-cols-3 gap-2">
           <Stat label="Today" value={stats.today} />
@@ -228,11 +285,11 @@ function Stat({ label, value }: { label: string; value: number }) {
 }
 
 /** Download every customer as a CSV file (opens in Excel / Google Sheets). */
-function exportCsv(list: IndexEntry[]) {
+function exportCsv(list: IndexEntry[], modelLabel?: string) {
   haptic();
   const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
   const rows = [...list]
-    .sort((a, b) => a.c.localeCompare(b.c))
+    .sort((a, b) => a.d.localeCompare(b.d, undefined, { numeric: true }))
     .map((e) =>
       [e.d, e.c, e.p, e.m ?? "", e.o ?? "", e.a ? new Date(e.a).toLocaleDateString("en-CA") : ""].map(cell).join(","),
     );
@@ -240,7 +297,8 @@ function exportCsv(list: IndexEntry[]) {
   const url = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
-  a.download = `customers-${new Date().toLocaleDateString("en-CA")}.csv`;
+  const tag = modelLabel ? `-${modelLabel.replace(/[^\w]+/g, "-").toLowerCase()}` : "";
+  a.download = `bikes${tag}-${new Date().toLocaleDateString("en-CA")}.csv`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

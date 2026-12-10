@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { CalendarDays, ChevronLeft, CloudOff, Copy, MessageCircle, Pencil, Phone, StickyNote, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Plate } from "@/components/vehicle/plate";
+import { avatarText } from "@/components/vehicle/contact-list";
 import { TypeIcon } from "@/components/vehicle/type-icon";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { NotRegistered } from "@/components/vehicle/not-registered";
@@ -150,14 +151,14 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
       {/* Who + which bike */}
       <section className="flex flex-col items-center pt-2 text-center">
         <span className="flex size-20 items-center justify-center rounded-full bg-accent-soft text-[28px] font-bold text-accent-ink">
-          {initials(v.customerName) || "?"}
+          {avatarText(v.customerName, v.displayNumber)}
         </span>
-        <h1 className="mt-3 text-[26px] leading-tight font-semibold tracking-tight">
-          {v.customerName || <span className="text-muted">No name</span>}
+        <h1 className="mt-4">
+          <Plate number={v.displayNumber} size="lg" />
         </h1>
-        <div className="mt-3">
-          <Plate number={v.displayNumber} size="md" />
-        </div>
+        {v.customerName && (
+          <p className="mt-3 rounded-full bg-surface-2 px-3.5 py-1 text-[15px] font-medium text-muted">{v.customerName}</p>
+        )}
         {pending && (
           <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-3 py-1 text-[13px] font-medium text-amber-600 dark:text-amber-400">
             <CloudOff className="size-4" /> Saved on this phone — not synced yet
@@ -235,14 +236,6 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
     </div>
   );
 }
-
-const initials = (name: string) =>
-  name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w.charAt(0).toUpperCase())
-    .join("");
 
 function ActionButton({
   href,

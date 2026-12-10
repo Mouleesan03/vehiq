@@ -6,6 +6,7 @@ import { animate, motion, useMotionValue } from "framer-motion";
 import { Phone, Trash2 } from "lucide-react";
 import { formatPhone, type VehicleDTO } from "@/lib/vehicle";
 import { haptic } from "@/lib/utils";
+import { NameTag } from "./contact-list";
 import { TypeIcon } from "./type-icon";
 
 export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }) {
@@ -22,16 +23,18 @@ export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }
           <TypeIcon type={v.vehicleType} className="size-[22px]" />
         </div>
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 truncate font-mono text-[19px] leading-tight font-bold tracking-wide">
-            {v.displayNumber}
+          <p className="flex min-w-0 items-center gap-2 font-mono text-[19px] leading-tight font-bold tracking-wide">
+            <span className="shrink-0">{v.displayNumber}</span>
+            {v.customerName && <NameTag name={v.customerName} className="font-sans tracking-normal" />}
             {pending && (
               <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-sans text-[11px] font-semibold tracking-normal text-amber-600 dark:text-amber-400">
                 Not synced
               </span>
             )}
           </p>
-          <p className="mt-0.5 truncate text-[13px] text-muted">
-            {[v.customerName, v.model, formatPhone(v.phone)].filter(Boolean).join(" · ")}
+          <p className="mt-1 truncate text-[14px] text-muted">
+            <span className="font-mono font-medium text-fg/80">{formatPhone(v.phone)}</span>
+            {v.model ? ` · ${v.model}` : ""}
           </p>
         </div>
       </Link>

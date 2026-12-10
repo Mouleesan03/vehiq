@@ -17,7 +17,7 @@ import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { ContactList } from "@/components/vehicle/contact-list";
 import { cn, haptic } from "@/lib/utils";
 import { useKeyboard } from "@/hooks/use-keyboard";
-import { initials } from "@/components/vehicle/contact-list";
+import { avatarText } from "@/components/vehicle/contact-list";
 import {
   normalizeVehicleNumber,
   VEHICLE_NUMBER_RE,
@@ -331,10 +331,12 @@ function RecentStrip({ recent }: { recent: VehicleDTO[] }) {
               className="pressable flex w-[76px] flex-col items-center rounded-2xl px-1 py-2 text-center"
             >
               <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft text-[18px] font-bold text-accent-ink">
-                {initials(v.customerName) || "?"}
+                {avatarText(v.customerName, v.displayNumber)}
               </span>
-              <span className="mt-1.5 w-full truncate text-[13px] font-medium">{v.customerName.split(" ")[0] || "—"}</span>
-              <span className="w-full truncate font-mono text-[11px] text-muted">{v.displayNumber}</span>
+              <span className="mt-1.5 w-full truncate font-mono text-[12px] font-bold">{v.displayNumber}</span>
+              {v.customerName && (
+                <span className="w-full truncate text-[11px] text-muted">{v.customerName.split(" ")[0]}</span>
+              )}
             </Link>
           </li>
         ))}

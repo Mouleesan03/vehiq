@@ -21,23 +21,27 @@ export const initials = (name: string) =>
     .map((w) => w.charAt(0).toUpperCase())
     .join("");
 
+/** Avatar letters: the customer's initials, or the bike number's letters when there is no name. */
+export const avatarText = (name: string, display: string) =>
+  initials(name) || display.replace(/[^A-Za-z]/g, "").slice(0, 2).toUpperCase() || "#";
+
 /** Height of the sticky app header, so a jumped-to letter lands just below it. */
 const HEADER_OFFSET = 60;
 
-/** All customers A–Z with letter headers and a side index, like the phone's contacts app. */
+/** All bikes A–Z by bike number with letter headers and a side index, like the phone's contacts app. */
 export function ContactList({ entries }: { entries: IndexEntry[] }) {
   const groups = useMemo(() => {
     const sorted = [...entries].sort(
-      (a, b) => (!a.c ? 1 : 0) - (!b.c ? 1 : 0) || a.c.localeCompare(b.c, undefined, { sensitivity: "base" }) || a.d.localeCompare(b.d),
+      (a, b) => a.d.localeCompare(b.d, undefined, { sensitivity: "base", numeric: true }),
     );
     const map = new Map<string, IndexEntry[]>();
     for (const e of sorted) {
-      const l = letterOf(e.c);
+      const l = letterOf(e.d);
       const g = map.get(l);
       if (g) g.push(e);
       else map.set(l, [e]);
     }
-    // "#" (names not starting with A–Z) goes last, like phone contacts.
+    // "#" (numbers not starting with A–Z) goes last, like phone contacts.
     return [...map.entries()].sort(([a], [b]) => (a === "#" ? 1 : b === "#" ? -1 : a.localeCompare(b)));
   }, [entries]);
 
@@ -72,9 +76,9 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
   if (!entries.length) return null;
 
   return (
-    <section ref={sectionRef} aria-label="All customers">
+    <section ref={sectionRef} aria-label="All bikes">
       <h2 className="px-1 text-[13px] font-semibold tracking-wide text-muted uppercase">
-        All customers · {entries.length}
+        All bikes · {entries.length}
       </h2>
       <div className="mt-1 pr-5">
         {shown.map(([letter, list]) => (
@@ -92,21 +96,23 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
                     className="pressable flex min-w-0 flex-1 items-center gap-3 py-1"
                   >
                     <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-accent-soft text-[15px] font-bold text-accent-ink">
-                      {initials(e.c) || "?"}
+                      {avatarText(e.c, e.d)}
                     </span>
                     <span className="min-w-0 flex-1 border-b border-border py-2.5">
-                      <span className={cn("block truncate text-[17px] font-medium", !e.c && "font-mono")}>{e.c || e.d}</span>
-                      <span className="block truncate text-[13px] text-muted">
-                        {e.c && <span className="font-mono font-semibold text-fg/75">{e.d} · </span>}
-                        {e.m ? `${e.m} · ` : ""}
-                        {formatPhone(e.p)}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 font-mono text-[17px] font-bold tracking-wide">{e.d}</span>
+                        {e.c && <NameTag name={e.c} />}
+                      </span>
+                      <span className="block truncate text-[14px] text-muted">
+                        <span className="font-mono font-medium text-fg/80">{formatPhone(e.p)}</span>
+                        {e.m ? ` · ${e.m}` : ""}
                       </span>
                     </span>
                   </Link>
                   <a
                     href={`tel:${e.p}`}
                     onClick={() => haptic()}
-                    aria-label={`Call ${e.c}`}
+                    aria-label={`Call ${e.c || e.d}`}
                     className="pressable ml-1 flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
                   >
                     <Phone className="size-5" />
@@ -119,6 +125,20 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
       </div>
       <LetterIndex letters={groups.map(([l]) => l)} visible={inView} />
     </section>
+  );
+}
+
+/** The customer's name as a small label beside the bike number. */
+export function NameTag({ name, className }: { name: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "min-w-0 truncate rounded-full bg-surface-2 px-2 py-0.5 text-[12px] leading-tight font-medium text-muted",
+        className,
+      )}
+    >
+      {name}
+    </span>
   );
 }
 
