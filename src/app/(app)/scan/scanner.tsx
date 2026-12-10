@@ -17,7 +17,20 @@ import { cn, haptic } from "@/lib/utils";
 import { useVehicleIndex } from "@/lib/vehicle-index";
 import { normalizeVehicleNumber, VEHICLE_NUMBER_RE, vehicleNumberFromQr, withoutProvince } from "@/lib/vehicle";
 
-type Cam = "starting" | "ready" | "denied" | "unavailable" | "error";
+type Cam = "starting" | "ask" | "ready" | "denied" | "unavailable" | "error";
+
+/** Set once the camera worked here, so a later "ask" means Chrome was told "Only this time". */
+const CAM_OK_KEY = "vehiq:cam-ok";
+
+/** "prompt" when the browser will show its camera question (null if it can't tell). */
+async function cameraPermission(): Promise<PermissionState | null> {
+  try {
+    const p = await navigator.permissions?.query({ name: "camera" as PermissionName });
+    return p?.state ?? null;
+  } catch {
+    return null;
+  }
+}
 type Sheet =
   | { kind: "confirm"; text: string; source: "ocr" | "manual"; suggest: PlateEntry[] }
   | { kind: "looking"; display: string }
@@ -136,6 +149,9 @@ function ScannerInner() {
       }
       setTorch({ supported: !!caps.torch, on: false });
       setCam("ready");
+      try {
+        localStorage.setItem(CAM_OK_KEY, "1");
+      } catch {}
     } catch (e) {
       const name = (e as DOMException)?.name;
       if (name === "NotAllowedError" || name === "SecurityError") setCam("denied");
@@ -144,15 +160,31 @@ function ScannerInner() {
     }
   }, [stopCamera]);
 
+  // Before Chrome's own question, explain which answer stops it asking every time.
+  const askingRef = useRef(false);
   useEffect(() => {
-    startCamera();
-    const onVis = () => (document.hidden ? stopCamera() : startCamera());
+    let cancelled = false;
+    cameraPermission().then((state) => {
+      if (cancelled) return;
+      if (state === "prompt") {
+        askingRef.current = true;
+        setCam("ask");
+      } else startCamera();
+    });
+    const onVis = () => (document.hidden ? stopCamera() : !askingRef.current && startCamera());
     document.addEventListener("visibilitychange", onVis);
     return () => {
+      cancelled = true;
       document.removeEventListener("visibilitychange", onVis);
       stopCamera();
     };
   }, [startCamera, stopCamera]);
+
+  const allowCamera = () => {
+    haptic();
+    askingRef.current = false;
+    void startCamera();
+  };
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -491,7 +523,7 @@ function ScannerInner() {
   };
 
   // ── Render ────────────────────────────────────────────────────────
-  const blocked = cam === "denied" || cam === "unavailable" || cam === "error";
+  const blocked = cam === "denied" || cam === "unavailable" || cam === "error" || cam === "ask";
   const status =
     cam === "starting"
       ? "Starting camera…"
@@ -626,7 +658,14 @@ function ScannerInner() {
         </div>
       )}
 
-      {blocked && (
+      {cam === "ask" && (
+        <CameraAsk
+          onAllow={allowCamera}
+          onType={() => setSheet({ kind: "confirm", text: "", source: "manual", suggest: [] })}
+        />
+      )}
+
+      {blocked && cam !== "ask" && (
         <CameraProblem
           cam={cam}
           onRetry={startCamera}
@@ -656,6 +695,48 @@ function Corners() {
   );
 }
 
+/** Shown just before Chrome asks for the camera: pick "While using the app" so it is asked only once. */
+function CameraAsk({ onAllow, onType }: { onAllow: () => void; onType: () => void }) {
+  const [again] = useState(() => {
+    try {
+      return localStorage.getItem(CAM_OK_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  return (
+    <div className="absolute inset-0 flex flex-col items-center justify-center px-7 text-center">
+      <div className="flex size-16 items-center justify-center rounded-3xl bg-white/10">
+        <Camera className="size-7" />
+      </div>
+      <p className="mt-5 text-xl font-semibold">{again ? "Allow the camera for good" : "Turn on the camera"}</p>
+      <p className="mt-2 text-[15px] leading-relaxed text-white/75">
+        {again
+          ? "Last time it was allowed only once, so the phone is asking again. "
+          : "The phone will ask once. "}
+        Choose this option so it never asks again:
+      </p>
+      {/* Mock of the phone's own question, with the right answer marked */}
+      <div className="mt-4 w-full max-w-xs overflow-hidden rounded-2xl bg-white text-left text-[15px] text-neutral-900 shadow-lg">
+        <p className="flex items-center gap-2 rounded-xl border-2 border-emerald-500 bg-emerald-50 px-4 py-3 font-semibold text-emerald-800">
+          <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-[12px] text-white">✓</span>
+          While visiting the site / While using the app
+        </p>
+        <p className="px-4 py-2.5 text-neutral-400 line-through">Only this time</p>
+        <p className="px-4 pb-3 text-neutral-400 line-through">Don&apos;t allow</p>
+      </div>
+      <div className="mt-7 w-full max-w-xs space-y-2">
+        <Button size="lg" className="w-full" onClick={onAllow}>
+          <Camera /> Turn on camera
+        </Button>
+        <Button size="lg" variant="ghost" className="w-full text-white hover:bg-white/10" onClick={onType}>
+          <Keyboard /> Type the number instead
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function CameraProblem({ cam, onRetry, onType }: { cam: Cam; onRetry: () => void; onType: () => void }) {
   const isIOS = typeof navigator !== "undefined" && /iPhone|iPad|iPod/.test(navigator.userAgent);
   const title =
@@ -664,7 +745,7 @@ function CameraProblem({ cam, onRetry, onType }: { cam: Cam; onRetry: () => void
     cam === "denied"
       ? isIOS
         ? "Open iPhone Settings → Safari → Camera → Allow. Then come back and tap Try again."
-        : "Tap the ⓘ or lock icon next to the address (or Settings → Site settings → Camera) and allow the camera, then tap Try again."
+        : "Chrome ⋮ menu → Settings → Site settings → Camera → find this app → Allow. (Installed app: long-press the app icon → App info → Permissions → Camera → Allow.) Then tap Try again."
       : cam === "unavailable"
         ? "This device or browser can't use the camera here. The app needs HTTPS for the camera."
         : "Another app may be using the camera. Close it and try again.";
