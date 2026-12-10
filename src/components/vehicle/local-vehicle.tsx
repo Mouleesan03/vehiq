@@ -152,7 +152,9 @@ export function VehicleDetails({ v, pending, shopName }: { v: VehicleDTO; pendin
         <span className="flex size-20 items-center justify-center rounded-full bg-accent-soft text-[28px] font-bold text-accent-ink">
           {initials(v.customerName) || "?"}
         </span>
-        <h1 className="mt-3 text-[26px] leading-tight font-semibold tracking-tight">{v.customerName}</h1>
+        <h1 className="mt-3 text-[26px] leading-tight font-semibold tracking-tight">
+          {v.customerName || <span className="text-muted">No name</span>}
+        </h1>
         <div className="mt-3">
           <Plate number={v.displayNumber} size="md" />
         </div>

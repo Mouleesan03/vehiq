@@ -28,7 +28,7 @@ const HEADER_OFFSET = 60;
 export function ContactList({ entries }: { entries: IndexEntry[] }) {
   const groups = useMemo(() => {
     const sorted = [...entries].sort(
-      (a, b) => a.c.localeCompare(b.c, undefined, { sensitivity: "base" }) || a.d.localeCompare(b.d),
+      (a, b) => (!a.c ? 1 : 0) - (!b.c ? 1 : 0) || a.c.localeCompare(b.c, undefined, { sensitivity: "base" }) || a.d.localeCompare(b.d),
     );
     const map = new Map<string, IndexEntry[]>();
     for (const e of sorted) {
@@ -95,10 +95,11 @@ export function ContactList({ entries }: { entries: IndexEntry[] }) {
                       {initials(e.c) || "?"}
                     </span>
                     <span className="min-w-0 flex-1 border-b border-border py-2.5">
-                      <span className="block truncate text-[17px] font-medium">{e.c}</span>
+                      <span className={cn("block truncate text-[17px] font-medium", !e.c && "font-mono")}>{e.c || e.d}</span>
                       <span className="block truncate text-[13px] text-muted">
-                        <span className="font-mono font-semibold text-fg/75">{e.d}</span>
-                        {e.m ? ` · ${e.m}` : ""} · {formatPhone(e.p)}
+                        {e.c && <span className="font-mono font-semibold text-fg/75">{e.d} · </span>}
+                        {e.m ? `${e.m} · ` : ""}
+                        {formatPhone(e.p)}
                       </span>
                     </span>
                   </Link>

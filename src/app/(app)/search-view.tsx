@@ -333,7 +333,7 @@ function RecentStrip({ recent }: { recent: VehicleDTO[] }) {
               <span className="flex size-14 items-center justify-center rounded-full bg-accent-soft text-[18px] font-bold text-accent-ink">
                 {initials(v.customerName) || "?"}
               </span>
-              <span className="mt-1.5 w-full truncate text-[13px] font-medium">{v.customerName.split(" ")[0]}</span>
+              <span className="mt-1.5 w-full truncate text-[13px] font-medium">{v.customerName.split(" ")[0] || "—"}</span>
               <span className="w-full truncate font-mono text-[11px] text-muted">{v.displayNumber}</span>
             </Link>
           </li>

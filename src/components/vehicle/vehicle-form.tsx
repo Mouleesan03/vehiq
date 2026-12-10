@@ -118,7 +118,7 @@ export function VehicleForm({ mode, originalNumber, initial, types, typeLabel }:
       </Field>
       <ModelChips value={values.model} models={models} onPick={(m) => set("model", m)} />
 
-      <Field label="Customer name" error={errors.customerName}>
+      <Field label="Customer name (optional)" error={errors.customerName}>
         <Input
           value={values.customerName}
           onChange={(e) => set("customerName", e.target.value)}

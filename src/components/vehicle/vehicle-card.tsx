@@ -31,8 +31,7 @@ export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }
             )}
           </p>
           <p className="mt-0.5 truncate text-[13px] text-muted">
-            {v.customerName}
-            {v.model ? ` · ${v.model}` : ""} · {formatPhone(v.phone)}
+            {[v.customerName, v.model, formatPhone(v.phone)].filter(Boolean).join(" · ")}
           </p>
         </div>
       </Link>
@@ -41,7 +40,7 @@ export function VehicleCard({ v, pending }: { v: VehicleDTO; pending?: boolean }
         href={`tel:${v.phone}`}
         onClick={() => haptic()}
         draggable={false}
-        aria-label={`Call ${v.customerName}`}
+        aria-label={`Call ${v.customerName || v.displayNumber}`}
         className="pressable mx-2 flex size-11 shrink-0 items-center justify-center rounded-full bg-emerald-500/12 text-emerald-600 dark:text-emerald-400"
       >
         <Phone className="size-5" />

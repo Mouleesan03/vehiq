@@ -27,7 +27,6 @@ export const vehicleInputSchema = z.object({
   customerName: z
     .string()
     .trim()
-    .min(2, "Enter the customer's name")
     .max(80, "Keep the name under 80 characters")
     .transform((v) => v.replace(/\s+/g, " ")),
   phone: z
