@@ -21,7 +21,7 @@ loadEnvConfig(process.cwd());
 const require = createRequire(import.meta.url);
 
 // ── Colours ──────────────────────────────────────────────────────────
-const DEFAULT = "#5B5EF4";
+const DEFAULT = "#7C3AED";
 const raw = (process.env.ACCENT_COLOR ?? "").trim();
 const accent = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : DEFAULT;
 

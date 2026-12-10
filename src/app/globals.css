@@ -12,7 +12,7 @@
 }
 
 :root {
-  --accent: #5b5ef4;
+  --accent: #7c3aed; /* Digital Purple (buttons and highlights) */
   --accent-fg: #ffffff;
   --accent-soft: color-mix(in oklab, var(--accent) 14%, transparent);
   --accent-glow: color-mix(in oklab, var(--accent) 45%, transparent);

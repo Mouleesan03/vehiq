@@ -1,7 +1,7 @@
 import "server-only";
 import { isVehicleType, VEHICLE_TYPES, type VehicleTypeValue } from "./vehicle";
 
-const DEFAULT_ACCENT = "#5B5EF4";
+const DEFAULT_ACCENT = "#7C3AED";
 
 function readAccent(): string {
   const v = (process.env.ACCENT_COLOR ?? "").trim();
