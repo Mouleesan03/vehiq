@@ -10,9 +10,9 @@ import { TypeIcon } from "@/components/vehicle/type-icon";
 import { DeleteSheet } from "@/components/vehicle/delete-vehicle";
 import { NotRegistered } from "@/components/vehicle/not-registered";
 import { useOutbox } from "@/lib/outbox";
-import { addRecent } from "@/lib/recent";
+import { addRecent, removeRecent } from "@/lib/recent";
 import { removeFromIndex, toDTO, useVehicleIndex } from "@/lib/vehicle-index";
-import { VEHICLE_TYPE_LABEL, formatPhone, normalizeVehicleNumber, whatsappLink, type VehicleDTO } from "@/lib/vehicle";
+import { VEHICLE_TYPE_LABEL, formatPhone, normalizeVehicleNumber, whatsappLink, withoutProvince, type VehicleDTO } from "@/lib/vehicle";
 import { cn, haptic } from "@/lib/utils";
 
 /** The newest details this phone has for a number: queued change first, then the saved list. */
@@ -29,7 +29,8 @@ export function useLocalVehicle(number: string): {
   const last = ops[ops.length - 1];
   if (last?.kind === "delete") return { vehicle: null, pending: true, deleted: true, indexReady: !!index };
   if (last?.vehicle) return { vehicle: last.vehicle, pending: true, deleted: false, indexReady: !!index };
-  const e = index?.find((x) => x.n === n);
+  const short = normalizeVehicleNumber(withoutProvince(n));
+  const e = index?.find((x) => x.n === n) ?? index?.find((x) => x.n === short);
   return { vehicle: e ? toDTO(e) : null, pending: false, deleted: false, indexReady: !!index };
 }
 
@@ -66,8 +67,15 @@ export function useVehicle(number: string) {
   // Keep the phone's list in step with what the server said (unless a change is waiting to sync).
   useEffect(() => {
     if (local.pending || remote === undefined) return;
-    if (remote) addRecent(remote);
-    else removeFromIndex(n);
+    if (remote) {
+      addRecent(remote);
+      // Opened with an old number (e.g. with the province code): show the current one in the address bar.
+      if (remote.vehicleNumber !== n) history.replaceState(history.state, "", `/v/${encodeURIComponent(remote.vehicleNumber)}`);
+    }
+    else {
+      removeFromIndex(n);
+      removeRecent(n);
+    }
   }, [remote, local.pending, n]);
 
   const vehicle = local.pending ? local.vehicle : remote === undefined ? local.vehicle : remote;

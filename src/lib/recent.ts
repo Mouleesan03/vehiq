@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import type { VehicleDTO } from "./vehicle";
+import { normalizeVehicleNumber, withoutProvince, type VehicleDTO } from "./vehicle";
 import { removeFromIndex, upsertIndex } from "./vehicle-index";
 
 const KEY = "vehiq:recent";
@@ -15,6 +15,11 @@ function read(): VehicleDTO[] {
   try {
     cache = JSON.parse(localStorage.getItem(KEY) || "[]");
     if (!Array.isArray(cache)) cache = [];
+    // Province codes were dropped from saved numbers: "WP BAB-1234" -> "BAB-1234".
+    cache = cache.map((v) => {
+      const d = withoutProvince(v.displayNumber);
+      return d === v.displayNumber ? v : { ...v, displayNumber: d, vehicleNumber: normalizeVehicleNumber(d) };
+    });
   } catch {
     cache = [];
   }

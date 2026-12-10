@@ -1,7 +1,7 @@
 import "server-only";
 import type { Vehicle } from "@prisma/client";
 import { db } from "./db";
-import { normalizeVehicleNumber, phoneSearchDigits, type VehicleDTO } from "./vehicle";
+import { normalizeVehicleNumber, phoneSearchDigits, withoutProvince, type VehicleDTO } from "./vehicle";
 
 export function toDTO(v: Vehicle): VehicleDTO {
   return {
@@ -17,9 +17,11 @@ export function toDTO(v: Vehicle): VehicleDTO {
 }
 
 export async function getVehicle(vehicleNumber: string): Promise<VehicleDTO | null> {
-  const v = await db.vehicle.findUnique({
-    where: { vehicleNumber: normalizeVehicleNumber(vehicleNumber) },
-  });
+  const n = normalizeVehicleNumber(vehicleNumber);
+  let v = await db.vehicle.findUnique({ where: { vehicleNumber: n } });
+  // Old links and QR stickers still carry the province code ("WPBAB1234" -> "BAB1234").
+  const short = normalizeVehicleNumber(withoutProvince(n));
+  if (!v && short !== n) v = await db.vehicle.findUnique({ where: { vehicleNumber: short } });
   return v ? toDTO(v) : null;
 }
 
